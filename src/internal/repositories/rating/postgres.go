@@ -43,7 +43,7 @@ func NewPostgresRepository(db *pgxpool.Pool) *PostgresRatingRepository {
 	}
 }
 
-func (r *PostgresRatingRepository) ProcessEvent(ctx context.Context, event models.KafkaEvent) error {
+func (r *PostgresRatingRepository) SaveRating(ctx context.Context, event models.KafkaEvent) error {
 	query, args, err := r.builder.
 		Insert("ratings").
 		Columns("id", "scooter_id", "user_id", "clean", "control", "speed", "brakes", "trip_id", "created_at", "valid_until").
