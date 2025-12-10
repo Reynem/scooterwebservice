@@ -1,4 +1,4 @@
-package rating
+package main
 
 func main() {
 

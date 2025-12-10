@@ -10,7 +10,7 @@ import (
 
 type Config struct {
 	Environment string `env:"ENV" env-default:"dev"`
-	Port        int    `env:"GRPC_PORT" env-default:"50051"`
+	RatingPort  int    `env:"RATING_PORT" env-default:"50051"`
 	LogLevel    string `env:"LOG_LEVEL" env-default:"info"`
 
 	PostgresConfig database.Config
