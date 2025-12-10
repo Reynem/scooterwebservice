@@ -52,6 +52,83 @@ func TestService_ProcessEvent(t *testing.T) {
 			},
 			wantErr: false,
 		},
+		{
+			name: "missing scooter_id",
+			event: models.KafkaEvent{
+				UserID:    "user-456",
+				Clean:     4,
+				Control:   5,
+				Speed:     3,
+				Brakes:    4,
+				Timestamp: time.Now(),
+			},
+			mockSetup:   func(m *MockRatingRepo) {},
+			wantErr:     true,
+			errContains: "scooter_id and user_id are required",
+		},
+		{
+			name: "missing user_id",
+			event: models.KafkaEvent{
+				ScooterID: "scooter-123",
+				Clean:     4,
+				Control:   5,
+				Speed:     3,
+				Brakes:    4,
+				Timestamp: time.Now(),
+			},
+			mockSetup:   func(m *MockRatingRepo) {},
+			wantErr:     true,
+			errContains: "scooter_id and user_id are required",
+		},
+		{
+			name: "rating too low",
+			event: models.KafkaEvent{
+				ScooterID: "scooter-123",
+				UserID:    "user-456",
+				Clean:     0,
+				Control:   5,
+				Speed:     3,
+				Brakes:    4,
+				Timestamp: time.Now(),
+			},
+			mockSetup:   func(m *MockRatingRepo) {},
+			wantErr:     true,
+			errContains: "invalid rating",
+		},
+		{
+			name: "rating too high",
+			event: models.KafkaEvent{
+				ScooterID: "scooter-123",
+				UserID:    "user-456",
+				Clean:     6,
+				Control:   5,
+				Speed:     3,
+				Brakes:    4,
+				Timestamp: time.Now(),
+			},
+			mockSetup:   func(m *MockRatingRepo) {},
+			wantErr:     true,
+			errContains: "invalid rating",
+		},
+		{
+			name: "repository error",
+			event: models.KafkaEvent{
+				ScooterID: "scooter-123",
+				UserID:    "user-456",
+				Clean:     4,
+				Control:   5,
+				Speed:     3,
+				Brakes:    4,
+				TripID:    "trip-789",
+				Timestamp: time.Now(),
+			},
+			mockSetup: func(m *MockRatingRepo) {
+				m.On("SaveRating", mock.Anything, mock.Anything).
+					Return(assert.AnError)
+			},
+			wantErr:     true,
+			errContains: "save rating",
+		},
 	}
 
 	for _, tt := range tests {
