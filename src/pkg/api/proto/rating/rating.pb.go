@@ -65,90 +65,6 @@ func (x *GetScooterRatingRequest) GetScooterId() string {
 	return ""
 }
 
-type AddRatingRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ScooterId     string                 `protobuf:"bytes,1,opt,name=scooter_id,json=scooterId,proto3" json:"scooter_id,omitempty"`
-	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"`
-	Clean         int32                  `protobuf:"varint,3,opt,name=clean,proto3" json:"clean,omitempty"`
-	Control       int32                  `protobuf:"varint,4,opt,name=control,proto3" json:"control,omitempty"`
-	Speed         int32                  `protobuf:"varint,5,opt,name=speed,proto3" json:"speed,omitempty"`
-	Brakes        int32                  `protobuf:"varint,6,opt,name=brakes,proto3" json:"brakes,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
-}
-
-func (x *AddRatingRequest) Reset() {
-	*x = AddRatingRequest{}
-	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[1]
-	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-	ms.StoreMessageInfo(mi)
-}
-
-func (x *AddRatingRequest) String() string {
-	return protoimpl.X.MessageStringOf(x)
-}
-
-func (*AddRatingRequest) ProtoMessage() {}
-
-func (x *AddRatingRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[1]
-	if x != nil {
-		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
-		if ms.LoadMessageInfo() == nil {
-			ms.StoreMessageInfo(mi)
-		}
-		return ms
-	}
-	return mi.MessageOf(x)
-}
-
-// Deprecated: Use AddRatingRequest.ProtoReflect.Descriptor instead.
-func (*AddRatingRequest) Descriptor() ([]byte, []int) {
-	return file_pkg_api_proto_rating_rating_proto_rawDescGZIP(), []int{1}
-}
-
-func (x *AddRatingRequest) GetScooterId() string {
-	if x != nil {
-		return x.ScooterId
-	}
-	return ""
-}
-
-func (x *AddRatingRequest) GetUserId() string {
-	if x != nil {
-		return x.UserId
-	}
-	return ""
-}
-
-func (x *AddRatingRequest) GetClean() int32 {
-	if x != nil {
-		return x.Clean
-	}
-	return 0
-}
-
-func (x *AddRatingRequest) GetControl() int32 {
-	if x != nil {
-		return x.Control
-	}
-	return 0
-}
-
-func (x *AddRatingRequest) GetSpeed() int32 {
-	if x != nil {
-		return x.Speed
-	}
-	return 0
-}
-
-func (x *AddRatingRequest) GetBrakes() int32 {
-	if x != nil {
-		return x.Brakes
-	}
-	return 0
-}
-
 type ScooterRatingResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ScooterId     string                 `protobuf:"bytes,1,opt,name=scooter_id,json=scooterId,proto3" json:"scooter_id,omitempty"`
@@ -161,7 +77,7 @@ type ScooterRatingResponse struct {
 
 func (x *ScooterRatingResponse) Reset() {
 	*x = ScooterRatingResponse{}
-	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[2]
+	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[1]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -173,7 +89,7 @@ func (x *ScooterRatingResponse) String() string {
 func (*ScooterRatingResponse) ProtoMessage() {}
 
 func (x *ScooterRatingResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[2]
+	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[1]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -186,7 +102,7 @@ func (x *ScooterRatingResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ScooterRatingResponse.ProtoReflect.Descriptor instead.
 func (*ScooterRatingResponse) Descriptor() ([]byte, []int) {
-	return file_pkg_api_proto_rating_rating_proto_rawDescGZIP(), []int{2}
+	return file_pkg_api_proto_rating_rating_proto_rawDescGZIP(), []int{1}
 }
 
 func (x *ScooterRatingResponse) GetScooterId() string {
@@ -227,7 +143,7 @@ type OverallRating struct {
 
 func (x *OverallRating) Reset() {
 	*x = OverallRating{}
-	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[3]
+	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -239,7 +155,7 @@ func (x *OverallRating) String() string {
 func (*OverallRating) ProtoMessage() {}
 
 func (x *OverallRating) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[3]
+	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -252,7 +168,7 @@ func (x *OverallRating) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OverallRating.ProtoReflect.Descriptor instead.
 func (*OverallRating) Descriptor() ([]byte, []int) {
-	return file_pkg_api_proto_rating_rating_proto_rawDescGZIP(), []int{3}
+	return file_pkg_api_proto_rating_rating_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *OverallRating) GetStars() int32 {
@@ -281,7 +197,7 @@ type CategoryRating struct {
 
 func (x *CategoryRating) Reset() {
 	*x = CategoryRating{}
-	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[4]
+	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -293,7 +209,7 @@ func (x *CategoryRating) String() string {
 func (*CategoryRating) ProtoMessage() {}
 
 func (x *CategoryRating) ProtoReflect() protoreflect.Message {
-	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[4]
+	mi := &file_pkg_api_proto_rating_rating_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -306,7 +222,7 @@ func (x *CategoryRating) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CategoryRating.ProtoReflect.Descriptor instead.
 func (*CategoryRating) Descriptor() ([]byte, []int) {
-	return file_pkg_api_proto_rating_rating_proto_rawDescGZIP(), []int{4}
+	return file_pkg_api_proto_rating_rating_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *CategoryRating) GetName() string {
@@ -344,15 +260,7 @@ const file_pkg_api_proto_rating_rating_proto_rawDesc = "" +
 	"!pkg/api/proto/rating/rating.proto\x12\x06rating\"8\n" +
 	"\x17GetScooterRatingRequest\x12\x1d\n" +
 	"\n" +
-	"scooter_id\x18\x01 \x01(\tR\tscooterId\"\xa8\x01\n" +
-	"\x10AddRatingRequest\x12\x1d\n" +
-	"\n" +
-	"scooter_id\x18\x01 \x01(\tR\tscooterId\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\x12\x14\n" +
-	"\x05clean\x18\x03 \x01(\x05R\x05clean\x12\x18\n" +
-	"\acontrol\x18\x04 \x01(\x05R\acontrol\x12\x14\n" +
-	"\x05speed\x18\x05 \x01(\x05R\x05speed\x12\x16\n" +
-	"\x06brakes\x18\x06 \x01(\x05R\x06brakes\"\xc4\x01\n" +
+	"scooter_id\x18\x01 \x01(\tR\tscooterId\"\xc4\x01\n" +
 	"\x15ScooterRatingResponse\x12\x1d\n" +
 	"\n" +
 	"scooter_id\x18\x01 \x01(\tR\tscooterId\x12/\n" +
@@ -368,10 +276,9 @@ const file_pkg_api_proto_rating_rating_proto_rawDesc = "" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x10\n" +
 	"\x03key\x18\x02 \x01(\tR\x03key\x12\x14\n" +
 	"\x05stars\x18\x03 \x01(\x05R\x05stars\x12\x14\n" +
-	"\x05score\x18\x04 \x01(\x01R\x05score2\xad\x01\n" +
+	"\x05score\x18\x04 \x01(\x01R\x05score2e\n" +
 	"\rRatingService\x12T\n" +
-	"\x10GetScooterRating\x12\x1f.rating.GetScooterRatingRequest\x1a\x1d.rating.ScooterRatingResponse\"\x00\x12F\n" +
-	"\tAddRating\x12\x18.rating.AddRatingRequest\x1a\x1d.rating.ScooterRatingResponse\"\x00B(Z&scooterwebservice/pkg/api/proto/ratingb\x06proto3"
+	"\x10GetScooterRating\x12\x1f.rating.GetScooterRatingRequest\x1a\x1d.rating.ScooterRatingResponse\"\x00B(Z&scooterwebservice/pkg/api/proto/ratingb\x06proto3"
 
 var (
 	file_pkg_api_proto_rating_rating_proto_rawDescOnce sync.Once
@@ -385,23 +292,20 @@ func file_pkg_api_proto_rating_rating_proto_rawDescGZIP() []byte {
 	return file_pkg_api_proto_rating_rating_proto_rawDescData
 }
 
-var file_pkg_api_proto_rating_rating_proto_msgTypes = make([]protoimpl.MessageInfo, 5)
+var file_pkg_api_proto_rating_rating_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_pkg_api_proto_rating_rating_proto_goTypes = []any{
 	(*GetScooterRatingRequest)(nil), // 0: rating.GetScooterRatingRequest
-	(*AddRatingRequest)(nil),        // 1: rating.AddRatingRequest
-	(*ScooterRatingResponse)(nil),   // 2: rating.ScooterRatingResponse
-	(*OverallRating)(nil),           // 3: rating.OverallRating
-	(*CategoryRating)(nil),          // 4: rating.CategoryRating
+	(*ScooterRatingResponse)(nil),   // 1: rating.ScooterRatingResponse
+	(*OverallRating)(nil),           // 2: rating.OverallRating
+	(*CategoryRating)(nil),          // 3: rating.CategoryRating
 }
 var file_pkg_api_proto_rating_rating_proto_depIdxs = []int32{
-	3, // 0: rating.ScooterRatingResponse.overall:type_name -> rating.OverallRating
-	4, // 1: rating.ScooterRatingResponse.categories:type_name -> rating.CategoryRating
+	2, // 0: rating.ScooterRatingResponse.overall:type_name -> rating.OverallRating
+	3, // 1: rating.ScooterRatingResponse.categories:type_name -> rating.CategoryRating
 	0, // 2: rating.RatingService.GetScooterRating:input_type -> rating.GetScooterRatingRequest
-	1, // 3: rating.RatingService.AddRating:input_type -> rating.AddRatingRequest
-	2, // 4: rating.RatingService.GetScooterRating:output_type -> rating.ScooterRatingResponse
-	2, // 5: rating.RatingService.AddRating:output_type -> rating.ScooterRatingResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
+	1, // 3: rating.RatingService.GetScooterRating:output_type -> rating.ScooterRatingResponse
+	3, // [3:4] is the sub-list for method output_type
+	2, // [2:3] is the sub-list for method input_type
 	2, // [2:2] is the sub-list for extension type_name
 	2, // [2:2] is the sub-list for extension extendee
 	0, // [0:2] is the sub-list for field type_name
@@ -418,7 +322,7 @@ func file_pkg_api_proto_rating_rating_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_pkg_api_proto_rating_rating_proto_rawDesc), len(file_pkg_api_proto_rating_rating_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   5,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

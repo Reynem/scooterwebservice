@@ -20,7 +20,6 @@ const _ = grpc.SupportPackageIsVersion9
 
 const (
 	RatingService_GetScooterRating_FullMethodName = "/rating.RatingService/GetScooterRating"
-	RatingService_AddRating_FullMethodName        = "/rating.RatingService/AddRating"
 )
 
 // RatingServiceClient is the client API for RatingService service.
@@ -28,7 +27,6 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type RatingServiceClient interface {
 	GetScooterRating(ctx context.Context, in *GetScooterRatingRequest, opts ...grpc.CallOption) (*ScooterRatingResponse, error)
-	AddRating(ctx context.Context, in *AddRatingRequest, opts ...grpc.CallOption) (*ScooterRatingResponse, error)
 }
 
 type ratingServiceClient struct {
@@ -49,22 +47,11 @@ func (c *ratingServiceClient) GetScooterRating(ctx context.Context, in *GetScoot
 	return out, nil
 }
 
-func (c *ratingServiceClient) AddRating(ctx context.Context, in *AddRatingRequest, opts ...grpc.CallOption) (*ScooterRatingResponse, error) {
-	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
-	out := new(ScooterRatingResponse)
-	err := c.cc.Invoke(ctx, RatingService_AddRating_FullMethodName, in, out, cOpts...)
-	if err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // RatingServiceServer is the server API for RatingService service.
 // All implementations must embed UnimplementedRatingServiceServer
 // for forward compatibility.
 type RatingServiceServer interface {
 	GetScooterRating(context.Context, *GetScooterRatingRequest) (*ScooterRatingResponse, error)
-	AddRating(context.Context, *AddRatingRequest) (*ScooterRatingResponse, error)
 	mustEmbedUnimplementedRatingServiceServer()
 }
 
@@ -77,9 +64,6 @@ type UnimplementedRatingServiceServer struct{}
 
 func (UnimplementedRatingServiceServer) GetScooterRating(context.Context, *GetScooterRatingRequest) (*ScooterRatingResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method GetScooterRating not implemented")
-}
-func (UnimplementedRatingServiceServer) AddRating(context.Context, *AddRatingRequest) (*ScooterRatingResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method AddRating not implemented")
 }
 func (UnimplementedRatingServiceServer) mustEmbedUnimplementedRatingServiceServer() {}
 func (UnimplementedRatingServiceServer) testEmbeddedByValue()                       {}
@@ -120,24 +104,6 @@ func _RatingService_GetScooterRating_Handler(srv interface{}, ctx context.Contex
 	return interceptor(ctx, in, info, handler)
 }
 
-func _RatingService_AddRating_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(AddRatingRequest)
-	if err := dec(in); err != nil {
-		return nil, err
-	}
-	if interceptor == nil {
-		return srv.(RatingServiceServer).AddRating(ctx, in)
-	}
-	info := &grpc.UnaryServerInfo{
-		Server:     srv,
-		FullMethod: RatingService_AddRating_FullMethodName,
-	}
-	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(RatingServiceServer).AddRating(ctx, req.(*AddRatingRequest))
-	}
-	return interceptor(ctx, in, info, handler)
-}
-
 // RatingService_ServiceDesc is the grpc.ServiceDesc for RatingService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -148,10 +114,6 @@ var RatingService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetScooterRating",
 			Handler:    _RatingService_GetScooterRating_Handler,
-		},
-		{
-			MethodName: "AddRating",
-			Handler:    _RatingService_AddRating_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
