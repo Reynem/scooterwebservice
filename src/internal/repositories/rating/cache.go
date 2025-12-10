@@ -6,18 +6,17 @@ import (
 	"fmt"
 	"time"
 
-	"scooterwebservice/internal/services/rating/interfaces"
-	pb "scooterwebservice/pkg/api/proto/rating"
+	"scooterwebservice/internal/services/rating/models"
 	"scooterwebservice/pkg/cache"
 )
 
 type CacheRatingRepository struct {
 	cache *cache.Redis
-	repo  interfaces.RatingRepository
+	repo  models.RatingRepository
 	ttl   time.Duration
 }
 
-func NewCacheRatingRepository(repo interfaces.RatingRepository, cache *cache.Redis, ttl time.Duration) interfaces.RatingRepository {
+func NewCacheRatingRepository(repo models.RatingRepository, cache *cache.Redis, ttl time.Duration) *CacheRatingRepository {
 	return &CacheRatingRepository{
 		repo:  repo,
 		cache: cache,
@@ -25,70 +24,68 @@ func NewCacheRatingRepository(repo interfaces.RatingRepository, cache *cache.Red
 	}
 }
 
-func (r *CacheRatingRepository) AddRating(ctx context.Context, req *pb.AddRatingRequest) error {
-	if err := r.repo.AddRating(ctx, req); err != nil {
+func (r *CacheRatingRepository) SaveRating(ctx context.Context, event models.KafkaEvent) error {
+	if err := r.repo.SaveRating(ctx, event); err != nil {
 		return err
 	}
 
-	cacheKey := r.ratingKey(req.ScooterId)
-	if err := r.cache.Delete(ctx, cacheKey); err != nil {
-
+	key := r.cacheKey(event.ScooterID)
+	if err := r.cache.Delete(ctx, key); err != nil {
+		// TODO: log
 	}
 
 	return nil
 }
 
-func (r *CacheRatingRepository) GetScooterRating(ctx context.Context, scooterID string) (*pb.ScooterRatingResponse, error) {
-	cacheKey := r.ratingKey(scooterID)
+func (r *CacheRatingRepository) GetScooterRating(ctx context.Context, scooterID string) (models.ScooterRating, error) {
+	key := r.cacheKey(scooterID)
 
-	if cached, err := r.getFromCache(ctx, cacheKey); err == nil {
+	if cached, err := r.getFromCache(ctx, key); err == nil {
 		return cached, nil
 	}
 
 	rating, err := r.repo.GetScooterRating(ctx, scooterID)
 	if err != nil {
-		return nil, err
+		return models.ScooterRating{}, err
 	}
 
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		r.saveToCache(ctx, cacheKey, rating)
+		r.saveToCache(ctx, key, rating)
 	}()
 
 	return rating, nil
 }
 
-func (r *CacheRatingRepository) getFromCache(ctx context.Context, key string) (*pb.ScooterRatingResponse, error) {
-	data, err := r.cache.Get(ctx, key)
-	if err != nil {
-		return nil, fmt.Errorf("cache get failed: %w", err)
-	}
+// --- helpers ---
 
-	var rating pb.ScooterRatingResponse
-	if err := json.Unmarshal([]byte(data), &rating); err != nil {
-		return nil, fmt.Errorf("cache unmarshal failed: %w", err)
-	}
-
-	return &rating, nil
+func (r *CacheRatingRepository) cacheKey(scooterID string) string {
+	return fmt.Sprintf("rating:%s", scooterID)
 }
 
-func (r *CacheRatingRepository) saveToCache(ctx context.Context, key string, rating *pb.ScooterRatingResponse) {
+func (r *CacheRatingRepository) getFromCache(ctx context.Context, key string) (models.ScooterRating, error) {
+	data, err := r.cache.Get(ctx, key)
+
+	if err != nil {
+		return models.ScooterRating{}, err
+	}
+
+	var rating models.ScooterRating
+	if err := json.Unmarshal([]byte(data), &rating); err != nil {
+		return models.ScooterRating{}, fmt.Errorf("cache unmarshal failed: %w", err)
+	}
+
+	return rating, nil
+}
+
+func (r *CacheRatingRepository) saveToCache(ctx context.Context, key string, rating models.ScooterRating) {
 	data, err := json.Marshal(rating)
 	if err != nil {
-		fmt.Printf("cache marshal failed: %v\n", err)
 		return
 	}
 
 	if err := r.cache.Set(ctx, key, string(data), r.ttl); err != nil {
-		fmt.Printf("cache set failed: %v\n", err)
+		// TODO: log
 	}
-}
-
-func (r *CacheRatingRepository) ratingKey(scooterID string) string {
-	return fmt.Sprintf("rating:%s", scooterID)
-}
-
-func (r *CacheRatingRepository) InvalidateCache(ctx context.Context, scooterID string) error {
-	return r.cache.Delete(ctx, r.ratingKey(scooterID))
 }
