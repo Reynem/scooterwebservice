@@ -153,3 +153,111 @@ func TestService_ProcessEvent(t *testing.T) {
 		})
 	}
 }
+
+func TestService_GetScooterRating(t *testing.T) {
+	validRating := models.ScooterRating{
+		ScooterID:    "scooter-123",
+		TotalRatings: 5,
+		Overall: models.OverallRating{
+			Stars: 4,
+			Score: 4.2,
+		},
+		Categories: []models.Category{
+			{Name: "Чистота", Key: "clean", Stars: 4, Score: 4.0},
+			{Name: "Управляемость", Key: "control", Stars: 5, Score: 5.0},
+			{Name: "Скорость", Key: "speed", Stars: 3, Score: 3.0},
+			{Name: "Тормоза", Key: "brakes", Stars: 4, Score: 4.8},
+		},
+	}
+
+	tests := []struct {
+		name        string
+		scooterID   string
+		mockSetup   func(*MockRatingRepo)
+		wantRating  models.ScooterRating
+		wantErr     bool
+		errContains string
+	}{
+		{
+			name:      "success",
+			scooterID: "scooter-123",
+			mockSetup: func(m *MockRatingRepo) {
+				m.On("GetScooterRating", mock.Anything, "scooter-123").
+					Return(validRating, nil)
+			},
+			wantRating: validRating,
+			wantErr:    false,
+		},
+		{
+			name:        "empty scooter_id",
+			scooterID:   "",
+			mockSetup:   func(m *MockRatingRepo) {},
+			wantErr:     true,
+			errContains: "scooter_id is required",
+		},
+		{
+			name:      "repository error",
+			scooterID: "scooter-123",
+			mockSetup: func(m *MockRatingRepo) {
+				m.On("GetScooterRating", mock.Anything, "scooter-123").
+					Return(models.ScooterRating{}, assert.AnError)
+			},
+			wantErr:     true,
+			errContains: "failed to get",
+		},
+		{
+			name:      "scooter not found",
+			scooterID: "scooter-999",
+			mockSetup: func(m *MockRatingRepo) {
+				emptyRating := models.ScooterRating{
+					ScooterID:    "scooter-999",
+					TotalRatings: 0,
+					Overall:      models.OverallRating{Stars: 0, Score: 0},
+					Categories: []models.Category{
+						{Name: "Чистота", Key: "clean", Stars: 0, Score: 0},
+						{Name: "Управляемость", Key: "control", Stars: 0, Score: 0},
+						{Name: "Скорость", Key: "speed", Stars: 0, Score: 0},
+						{Name: "Тормоза", Key: "brakes", Stars: 0, Score: 0},
+					},
+				}
+				m.On("GetScooterRating", mock.Anything, "scooter-999").
+					Return(emptyRating, nil)
+			},
+			wantRating: models.ScooterRating{
+				ScooterID:    "scooter-999",
+				TotalRatings: 0,
+				Overall:      models.OverallRating{Stars: 0, Score: 0},
+				Categories: []models.Category{
+					{Name: "Чистота", Key: "clean", Stars: 0, Score: 0},
+					{Name: "Управляемость", Key: "control", Stars: 0, Score: 0},
+					{Name: "Скорость", Key: "speed", Stars: 0, Score: 0},
+					{Name: "Тормоза", Key: "brakes", Stars: 0, Score: 0},
+				},
+			},
+			wantErr: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockRepo := new(MockRatingRepo)
+			tt.mockSetup(mockRepo)
+
+			service := rating.NewRatingService(mockRepo)
+
+			gotRating, err := service.GetScooterRating(context.Background(), tt.scooterID)
+
+			if tt.wantErr {
+				require.Error(t, err)
+				if tt.errContains != "" {
+					assert.Contains(t, err.Error(), tt.errContains)
+				}
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tt.wantRating, gotRating)
+			}
+
+			mockRepo.AssertExpectations(t)
+		})
+	}
+}
