@@ -1,6 +1,13 @@
 import { createApp } from 'vue'
-import './style.css'
 import './index.css'
 import App from './App.vue'
+import Auth from './components/Auth.vue'
+import { authService } from './services/authService'
 
-createApp(App).mount('#app')
+// Check if user is authenticated
+const isAuthenticated = !authService.isAuthenticated();
+
+// Determine which component to mount
+const app = createApp(isAuthenticated ? App : Auth);
+
+app.mount('#app');
