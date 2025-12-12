@@ -8,4 +8,7 @@ export default defineConfig({
     vue(),
     tailwindcss()
   ],
+  define: {
+    'process.env': {} // Очищаем process.env для браузера
+  }
 })
