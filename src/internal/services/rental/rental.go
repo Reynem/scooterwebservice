@@ -1,13 +1,13 @@
 package rental
 
 import (
-	"scooterwebservice/internal/services/rental/interfaces"
+	"scooterwebservice/internal/services/rental/models"
 )
 
 type ScooterClient interface {
 }
 
 type RentalService struct {
-	repo    interfaces.TripRepository
+	repo    models.TripRepository
 	scooter ScooterClient
 }
