@@ -30,32 +30,26 @@ func (r *CacheRatingRepository) SaveRating(ctx context.Context, event models.Kaf
 	}
 
 	key := r.cacheKey(event.ScooterID)
-	if err := r.cache.Delete(ctx, key); err != nil {
-		// TODO: log
-	}
+	_ = r.cache.Delete(ctx, key)
 
 	return nil
 }
 
-func (r *CacheRatingRepository) GetScooterRating(ctx context.Context, scooterID string) (models.ScooterRating, error) {
+func (r *CacheRatingRepository) GetScooterStats(ctx context.Context, scooterID string) (models.RatingStats, error) {
 	key := r.cacheKey(scooterID)
 
 	if cached, err := r.getFromCache(ctx, key); err == nil {
 		return cached, nil
 	}
 
-	rating, err := r.repo.GetScooterRating(ctx, scooterID)
+	stats, err := r.repo.GetScooterStats(ctx, scooterID)
 	if err != nil {
-		return models.ScooterRating{}, err
+		return models.RatingStats{}, err
 	}
 
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		r.saveToCache(ctx, key, rating)
-	}()
+	go r.saveAsync(key, stats)
 
-	return rating, nil
+	return stats, nil
 }
 
 // --- helpers ---
@@ -64,28 +58,28 @@ func (r *CacheRatingRepository) cacheKey(scooterID string) string {
 	return fmt.Sprintf("rating:%s", scooterID)
 }
 
-func (r *CacheRatingRepository) getFromCache(ctx context.Context, key string) (models.ScooterRating, error) {
-	data, err := r.cache.Get(ctx, key)
+func (r *CacheRatingRepository) saveAsync(key string, stats models.RatingStats) {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
 
-	if err != nil {
-		return models.ScooterRating{}, err
-	}
-
-	var rating models.ScooterRating
-	if err := json.Unmarshal([]byte(data), &rating); err != nil {
-		return models.ScooterRating{}, fmt.Errorf("cache unmarshal failed: %w", err)
-	}
-
-	return rating, nil
-}
-
-func (r *CacheRatingRepository) saveToCache(ctx context.Context, key string, rating models.ScooterRating) {
-	data, err := json.Marshal(rating)
+	data, err := json.Marshal(stats)
 	if err != nil {
 		return
 	}
 
-	if err := r.cache.Set(ctx, key, string(data), r.ttl); err != nil {
-		// TODO: log
+	_ = r.cache.Set(ctx, key, string(data), r.ttl)
+}
+
+func (r *CacheRatingRepository) getFromCache(ctx context.Context, key string) (models.RatingStats, error) {
+	data, err := r.cache.Get(ctx, key)
+	if err != nil {
+		return models.RatingStats{}, err
 	}
+
+	var stats models.RatingStats
+	if err := json.Unmarshal([]byte(data), &stats); err != nil {
+		return models.RatingStats{}, err
+	}
+
+	return stats, nil
 }

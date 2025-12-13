@@ -16,6 +16,15 @@ type KafkaEvent struct {
 	Timestamp time.Time
 }
 
+type RatingStats struct {
+	TotalRatings int
+	AvgClean     float64
+	AvgControl   float64
+	AvgSpeed     float64
+	AvgBrakes    float64
+	AvgOverall   float64
+}
+
 type ScooterRating struct {
 	ScooterID    string
 	Overall      OverallRating
@@ -37,5 +46,5 @@ type Category struct {
 
 type RatingRepository interface {
 	SaveRating(ctx context.Context, event KafkaEvent) error
-	GetScooterRating(ctx context.Context, scooterID string) (ScooterRating, error)
+	GetScooterStats(ctx context.Context, scooterID string) (RatingStats, error)
 }

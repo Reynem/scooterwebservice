@@ -2,8 +2,6 @@ package rating
 
 import (
 	"context"
-	"fmt"
-	"math"
 	"scooterwebservice/internal/services/rating/models"
 	"time"
 
@@ -21,8 +19,7 @@ const (
 			ROUND(AVG(control)::numeric, 1) as avg_control,
 			ROUND(AVG(speed)::numeric, 1) as avg_speed,
 			ROUND(AVG(brakes)::numeric, 1) as avg_brakes,
-			ROUND(AVG((clean + control + speed + brakes) / 4.0)::numeric, 1) as avg_overall,
-			MAX(created_at) as last_rating
+			ROUND(AVG((clean + control + speed + brakes) / 4.0)::numeric, 1) as avg_overall
 		FROM ratings
 		WHERE scooter_id = $1 AND valid_until > $2
 		GROUP BY scooter_id
@@ -70,74 +67,26 @@ func (r *PostgresRatingRepository) SaveRating(ctx context.Context, event models.
 	return err
 }
 
-func (r *PostgresRatingRepository) GetScooterRating(ctx context.Context, scooterID string) (models.ScooterRating, error) {
-	stats, err := r.scanRatingStats(ctx, scooterID)
+func (r *PostgresRatingRepository) GetScooterStats(ctx context.Context, scooterID string) (models.RatingStats, error) {
+	var stats models.RatingStats
 
-	if err != nil {
-		if err == pgx.ErrNoRows {
-			return r.buildRating(scooterID, ratingStats{}), nil
-		}
-
-		return models.ScooterRating{}, fmt.Errorf("failed to get scooter rating: %w", err)
-	}
-
-	return r.buildRating(scooterID, stats), nil
-}
-
-// --- private ---
-type ratingStats struct {
-	totalRatings int
-	avgClean     float64
-	avgControl   float64
-	avgSpeed     float64
-	avgBrakes    float64
-	avgOverall   float64
-}
-
-func (r *PostgresRatingRepository) scanRatingStats(ctx context.Context, scooterID string) (ratingStats, error) {
-	var stats ratingStats
-
-	err := r.db.QueryRow(ctx, GetScooterRatingSQL, scooterID, time.Now()).Scan(
-		&stats.totalRatings,
-		&stats.avgClean,
-		&stats.avgControl,
-		&stats.avgSpeed,
-		&stats.avgBrakes,
-		&stats.avgOverall,
+	err := r.db.QueryRow(
+		ctx,
+		GetScooterRatingSQL,
+		scooterID,
+		time.Now(),
+	).Scan(
+		&stats.TotalRatings,
+		&stats.AvgClean,
+		&stats.AvgControl,
+		&stats.AvgSpeed,
+		&stats.AvgBrakes,
+		&stats.AvgOverall,
 	)
 
+	if err == pgx.ErrNoRows {
+		return models.RatingStats{}, nil
+	}
+
 	return stats, err
-}
-
-func (r *PostgresRatingRepository) buildRating(scooterID string, stats ratingStats) models.ScooterRating {
-	return models.ScooterRating{
-		ScooterID:    scooterID,
-		TotalRatings: stats.totalRatings,
-		Overall: models.OverallRating{
-			Stars: roundToStars(stats.avgOverall),
-			Score: stats.avgOverall,
-		},
-		Categories: []models.Category{
-			{Name: "Чистота", Key: "clean", Stars: roundToStars(stats.avgClean), Score: stats.avgClean},
-			{Name: "Управляемость", Key: "control", Stars: roundToStars(stats.avgControl), Score: stats.avgControl},
-			{Name: "Скорость", Key: "speed", Stars: roundToStars(stats.avgSpeed), Score: stats.avgSpeed},
-			{Name: "Тормоза", Key: "brakes", Stars: roundToStars(stats.avgBrakes), Score: stats.avgBrakes},
-		},
-	}
-}
-
-func roundToStars(score float64) int {
-	if score <= 0 {
-		return 0
-	}
-
-	stars := int(math.Round(score))
-	if stars < 1 {
-		return 1
-	}
-
-	if stars > 5 {
-		return 5
-	}
-	return stars
 }
