@@ -1,0 +1,32 @@
+syntax = "proto3";
+
+option go_package = "scooterwebservice/pkg/api/proto/rating";
+
+package rating;
+
+service RatingService {
+  rpc GetScooterRating(GetScooterRatingRequest) returns (ScooterRatingResponse) {}
+}
+
+message GetScooterRatingRequest {
+  string scooter_id = 1;
+}
+
+message ScooterRatingResponse {
+  string scooter_id = 1;
+  OverallRating overall = 2;
+  repeated CategoryRating categories = 3;
+  int32 total_ratings = 4;
+}
+
+message OverallRating {
+  int32 stars = 1;
+  double score = 2;
+}
+
+message CategoryRating {
+  string name = 1;
+  string key = 2;
+  int32 stars = 3;
+  double score = 4;
+}
