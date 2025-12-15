@@ -1,0 +1,41 @@
+syntax = "proto3";
+
+option go_package = "scooterwebservice/pkg/api/proto/rental";
+
+package rental;
+
+import "google/protobuf/timestamp.proto";
+
+service RentalService {
+    rpc ReserveScooter(ReserveRequest) returns (ReserveResponse);
+    rpc StartTrip(StartTripRequest) returns (TripResponse);
+}
+
+enum TripStatus {
+    TRIP_STATUS_RESERVED = 0;
+    TRIP_STATUS_ACTIVE = 1;
+    TRIP_STATUS_PAUSED = 2;
+    TRIP_STATUS_FINISHED = 3;
+    TRIP_STATUS_CANCELED = 4;
+}
+
+message ReserveRequest {
+    string user_id = 1;
+    string scooter_id = 2;
+}
+
+message ReserveResponse {
+    string trip_id = 1;
+    TripStatus status = 2;
+    google.protobuf.Timestamp reserved_at = 3;
+    google.protobuf.Timestamp expires_at = 4;
+}
+
+message StartTripRequest {
+    string trip_id = 1;
+    string user_id = 2;
+}
+
+message TripResponse {
+    
+}
