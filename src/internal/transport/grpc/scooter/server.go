@@ -7,9 +7,9 @@ import (
 	"scooterwebservice/internal/services/scooter"
 	"scooterwebservice/internal/services/scooter/models"
 	pb "scooterwebservice/pkg/api/proto/scooter"
-	"scooterwebservice/pkg/logger"
 
 	"github.com/google/uuid"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -20,8 +20,8 @@ var (
 
 type ScooterServer struct {
 	pb.UnimplementedScooterServiceServer
+	grpcSrv *grpc.Server
 	service *scooter.ScooterService
-	logger  *logger.Logger
 }
 
 func (s *ScooterServer) Create(ctx context.Context, req *pb.CreateScooterRequest) (*pb.CreateScooterResponse, error) {
