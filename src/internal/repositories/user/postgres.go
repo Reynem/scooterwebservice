@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"scooterwebservice/internal/services/user/models"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -15,15 +16,6 @@ var (
 	ErrDuplicateLogin = errors.New("login already exists")
 	ErrUserNotFound   = errors.New("user not found")
 )
-
-type Repository interface {
-	Create(ctx context.Context, user *User) error
-	Update(ctx context.Context, user *User) error
-	Delete(ctx context.Context, id string) error
-	FindByLogin(ctx context.Context, login string) (*User, error)
-	FindByID(ctx context.Context, id string) (*User, error)
-	UpdateBalance(ctx context.Context, id string, amount float64) error
-}
 
 type UserRepository struct {
 	db *pgxpool.Pool
@@ -51,7 +43,7 @@ func CheckPasswordHash(password, hash string) bool {
 }
 
 // Создаём пользователя в базе
-func (r *UserRepository) Create(ctx context.Context, user *User) error {
+func (r *UserRepository) Create(ctx context.Context, user *models.User) error {
 	query := `
 		INSERT INTO users (id, nickname, login, password_hash, balance)
 		VALUES ($1, $2, $3, $4, $5)
@@ -72,7 +64,7 @@ func (r *UserRepository) Create(ctx context.Context, user *User) error {
 }
 
 // Обновляем пользователя в базе
-func (r *UserRepository) Update(ctx context.Context, user *User) error {
+func (r *UserRepository) Update(ctx context.Context, user *models.User) error {
 	query := `
 		UPDATE users
 		SET nickname = $1, login = $2, password_hash = $3, updated_at = NOW()
@@ -112,13 +104,13 @@ func (r *UserRepository) Delete(ctx context.Context, id string) error {
 }
 
 // Ищем пользователя по логину
-func (r *UserRepository) FindByLogin(ctx context.Context, login string) (*User, error) {
+func (r *UserRepository) FindByLogin(ctx context.Context, login string) (*models.User, error) {
 	query := `
 		SELECT id, nickname, login, password_hash, balance, created_at, updated_at
 		FROM users WHERE login = $1
 	`
 
-	var user User
+	var user models.User
 	err := r.db.QueryRow(ctx, query, login).Scan(
 		&user.ID, &user.Nickname, &user.Login, &user.PasswordHash, &user.Balance, &user.CreatedAt, &user.UpdatedAt,
 	)
@@ -135,13 +127,13 @@ func (r *UserRepository) FindByLogin(ctx context.Context, login string) (*User, 
 }
 
 // Ищем пользователя по id
-func (r *UserRepository) FindByID(ctx context.Context, id string) (*User, error) {
+func (r *UserRepository) FindByID(ctx context.Context, id string) (*models.User, error) {
 	query := `
 		SELECT id, nickname, login, password_hash, balance, created_at, updated_at
 		FROM users WHERE id = $1
 	`
 
-	var user User
+	var user models.User
 	err := r.db.QueryRow(ctx, query, id).Scan(
 		&user.ID, &user.Nickname, &user.Login, &user.PasswordHash, &user.Balance, &user.CreatedAt, &user.UpdatedAt,
 	)

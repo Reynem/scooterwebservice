@@ -1,7 +1,8 @@
-package user
+package jwt
 
 import (
 	"fmt"
+	"scooterwebservice/internal/services/user/models"
 	"time"
 
 	"github.com/golang-jwt/jwt/v4"
@@ -22,7 +23,7 @@ func NewJWTManager(secretKey string) *JWTManager {
 	}
 }
 
-func (j *JWTManager) Generate(user *User) (string, error) {
+func (j *JWTManager) Generate(user *models.User) (string, error) {
 	expiresAt := jwt.NewNumericDate(time.Now().Add(24 * time.Hour))
 	claims := Claims{
 		UserID: user.ID,
@@ -46,6 +47,7 @@ func (j *JWTManager) Verify(tokenStr string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+
 	if !token.Valid {
 		return "", fmt.Errorf("invalid token")
 	}
@@ -54,5 +56,6 @@ func (j *JWTManager) Verify(tokenStr string) (string, error) {
 	if !ok {
 		return "", fmt.Errorf("invalid token claims")
 	}
+
 	return claims.UserID, nil
 }
