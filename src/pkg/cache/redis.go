@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -70,4 +71,63 @@ func (r *Redis) HealthCheck(ctx context.Context) error {
 
 func (r *Redis) Close() error {
 	return r.client.Close()
+}
+
+// --- Geo ---
+
+func (r *Redis) GeoAdd(ctx context.Context, key string, longitude, latitude float64, member string) error {
+	return r.client.GeoAdd(ctx, key, &redis.GeoLocation{
+		Name:      member,
+		Longitude: longitude,
+		Latitude:  latitude,
+	}).Err()
+}
+
+func (r *Redis) GeoRadius(ctx context.Context, key string, longitude, latitude, radius float64) ([]string, error) {
+	query := &redis.GeoRadiusQuery{
+		Radius:      radius,
+		Unit:        "m",
+		WithCoord:   false,
+		WithDist:    false,
+		WithGeoHash: false,
+		Count:       100,
+		Sort:        "ASC",
+	}
+
+	locations, err := r.client.GeoRadius(ctx, key, longitude, latitude, query).Result()
+	if err != nil {
+		return nil, err
+	}
+
+	members := make([]string, len(locations))
+	for i, loc := range locations {
+		members[i] = loc.Name
+	}
+
+	return members, nil
+}
+
+func (r *Redis) GeoRemove(ctx context.Context, key, member string) error {
+	return r.client.ZRem(ctx, key, member).Err()
+}
+
+func (r *Redis) GeoPos(ctx context.Context, key string, members ...string) ([]*redis.GeoPos, error) {
+	return r.client.GeoPos(ctx, key, members...).Result()
+}
+
+func (r *Redis) SetJSON(ctx context.Context, key string, value interface{}, ttl time.Duration) error {
+	jsonData, err := json.Marshal(value)
+	if err != nil {
+		return err
+	}
+
+	return r.Set(ctx, key, string(jsonData), ttl)
+}
+
+func (r *Redis) GetJSON(ctx context.Context, key string, dest interface{}) error {
+	data, err := r.Get(ctx, key)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal([]byte(data), dest)
 }

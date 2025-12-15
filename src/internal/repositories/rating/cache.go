@@ -2,7 +2,6 @@ package rating
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"time"
 
@@ -38,8 +37,9 @@ func (r *CacheRatingRepository) SaveRating(ctx context.Context, event models.Kaf
 func (r *CacheRatingRepository) GetScooterStats(ctx context.Context, scooterID string) (models.RatingStats, error) {
 	key := r.cacheKey(scooterID)
 
-	if cached, err := r.getFromCache(ctx, key); err == nil {
-		return cached, nil
+	var stats models.RatingStats
+	if err := r.cache.GetJSON(ctx, key, &stats); err == nil {
+		return stats, nil
 	}
 
 	stats, err := r.repo.GetScooterStats(ctx, scooterID)
@@ -62,24 +62,5 @@ func (r *CacheRatingRepository) saveAsync(key string, stats models.RatingStats) 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	data, err := json.Marshal(stats)
-	if err != nil {
-		return
-	}
-
-	_ = r.cache.Set(ctx, key, string(data), r.ttl)
-}
-
-func (r *CacheRatingRepository) getFromCache(ctx context.Context, key string) (models.RatingStats, error) {
-	data, err := r.cache.Get(ctx, key)
-	if err != nil {
-		return models.RatingStats{}, err
-	}
-
-	var stats models.RatingStats
-	if err := json.Unmarshal([]byte(data), &stats); err != nil {
-		return models.RatingStats{}, err
-	}
-
-	return stats, nil
+	_ = r.cache.SetJSON(ctx, key, stats, r.ttl)
 }

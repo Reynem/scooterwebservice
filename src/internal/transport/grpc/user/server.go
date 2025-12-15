@@ -7,16 +7,17 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	svc "scooterwebservice/internal/services/user"
 	"scooterwebservice/internal/services/user/models"
 	"scooterwebservice/internal/transport/grpc/user/interceptor"
 	pb "scooterwebservice/pkg/api/proto/user"
 )
 
 type UserServer struct {
-	service *UserService
+	service *svc.UserService
 }
 
-func NewUserServer(service *UserService) *UserServer {
+func NewUserServer(service *svc.UserService) *UserServer {
 	return &UserServer{service: service}
 }
 
