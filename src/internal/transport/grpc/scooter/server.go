@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"scooterwebservice/internal/services/scooter"
 	"scooterwebservice/internal/services/scooter/models"
 	pb "scooterwebservice/pkg/api/proto/scooter"
+	"strconv"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
@@ -20,8 +22,34 @@ var (
 
 type ScooterServer struct {
 	pb.UnimplementedScooterServiceServer
-	grpcSrv *grpc.Server
-	service *scooter.ScooterService
+	grpcServer *grpc.Server
+	service    *scooter.ScooterService
+	address    string
+	port       int
+}
+
+func NewServer(service *scooter.ScooterService, address string, port int) *ScooterServer {
+	return &ScooterServer{
+		service:    service,
+		grpcServer: grpc.NewServer(),
+		address:    address,
+		port:       port,
+	}
+}
+
+func (s *ScooterServer) Run() error {
+	lis, err := net.Listen("tcp", ":"+strconv.Itoa(s.port))
+	if err != nil {
+		return err
+	}
+
+	pb.RegisterScooterServiceServer(s.grpcServer, s)
+
+	return s.grpcServer.Serve(lis)
+}
+
+func (s *ScooterServer) Stop() {
+	s.grpcServer.GracefulStop()
 }
 
 func (s *ScooterServer) Create(ctx context.Context, req *pb.CreateScooterRequest) (*pb.CreateScooterResponse, error) {
