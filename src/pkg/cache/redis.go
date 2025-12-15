@@ -23,7 +23,7 @@ type RedisConfig struct {
 
 type Redis struct {
 	client *redis.Client
-	config RedisConfig
+	Config RedisConfig
 }
 
 func NewRedis(cfg RedisConfig) (*Redis, error) {
@@ -43,7 +43,7 @@ func NewRedis(cfg RedisConfig) (*Redis, error) {
 
 	return &Redis{
 		client: client,
-		config: cfg,
+		Config: cfg,
 	}, nil
 }
 

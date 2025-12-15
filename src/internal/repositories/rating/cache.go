@@ -12,15 +12,17 @@ import (
 type CacheRatingRepository struct {
 	cache *cache.Redis
 	repo  models.RatingRepository
-	ttl   time.Duration
 }
 
-func NewCacheRatingRepository(repo models.RatingRepository, cache *cache.Redis, ttl time.Duration) *CacheRatingRepository {
+func NewCacheRatingRepository(repo models.RatingRepository, cache *cache.Redis) *CacheRatingRepository {
 	return &CacheRatingRepository{
 		repo:  repo,
 		cache: cache,
-		ttl:   ttl,
 	}
+}
+
+func (c *CacheRatingRepository) Close() error {
+	return c.cache.Close()
 }
 
 func (r *CacheRatingRepository) SaveRating(ctx context.Context, event models.KafkaEvent) error {
@@ -62,5 +64,5 @@ func (r *CacheRatingRepository) saveAsync(key string, stats models.RatingStats) 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	_ = r.cache.SetJSON(ctx, key, stats, r.ttl)
+	_ = r.cache.SetJSON(ctx, key, stats, r.cache.Config.TTL)
 }

@@ -4,6 +4,19 @@ import "time"
 
 type EventType string
 
+const EventTripRated = "trip.rated"
+
+type RateEvent struct {
+	ScooterID string
+	UserID    string
+	Clean     int
+	Control   int
+	Speed     int
+	Brakes    int
+	TripID    string
+	Timestamp time.Time
+}
+
 const (
 	EventTripReserved EventType = "trip.reserved"
 	EventTripStarted  EventType = "trip.started"
