@@ -6,11 +6,32 @@ services:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
-      - postgres_scooterws_volume:/var/lib/postgresql/
+      - postgres_scooters_volume:/var/lib/postgresql/
     ports:
-      - 5433:5433
+      - 5432:5432
+    env_file:
+      - .env
 
+  redis_rating:
+    image: redis:8-alpine
+    ports:
+      - 6379:6379
+    restart: unless-stopped
+    volumes:
+      - redis_data:/data
+      
+  # services
+  rating:
+    build:
+      context: .
+      dockerfile: Docker/rating.Dockerfile
+    depends_on:
+      - postgres
+      - redis_rating
+    ports:
+      - 8080:8080
+    restart: unless-stopped
 
 volumes:
-   postgres_scooterws_volume:
-      external: true
+  postgres_scooters_volume:
+  redis_data:

@@ -11,7 +11,6 @@ import (
 const (
 	geoKey             = "scooters_geo"
 	scooterCachePrefix = "scooter_info:"
-	cacheTTL           = 10 * time.Minute
 )
 
 type GeoMapService struct {
@@ -122,5 +121,5 @@ func (s *GeoMapService) saveScooter(ctx context.Context, sc models.ScooterInfo) 
 		_ = s.cache.GeoRemove(ctx, geoKey, sc.ID)
 	}
 
-	return s.cache.SetJSON(ctx, key, sc, cacheTTL)
+	return s.cache.SetJSON(ctx, key, sc, s.cache.Config.TTL)
 }

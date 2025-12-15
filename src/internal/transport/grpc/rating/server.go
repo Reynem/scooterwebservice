@@ -5,6 +5,7 @@ import (
 	"net"
 	"scooterwebservice/internal/services/rating"
 	pb "scooterwebservice/pkg/api/proto/rating"
+	"scooterwebservice/pkg/logger"
 	"strconv"
 
 	"google.golang.org/grpc"
@@ -43,10 +44,16 @@ func (s *RatingServer) Stop() {
 }
 
 func (s *RatingServer) GetScooterRating(ctx context.Context, req *pb.GetScooterRatingRequest) (*pb.ScooterRatingResponse, error) {
+	lg := logger.LoggerFromContext(ctx)
+	lg.Info(ctx, "Handling GetScooterRating request")
+
 	rating, err := s.service.GetScooterRating(ctx, req.ScooterId)
 	if err != nil {
+		lg.Error(ctx, "GetScooterRating", logger.StringField("err", err.Error()))
 		return nil, err
 	}
+
+	lg.Info(ctx, "GetScooterRating response")
 
 	return &pb.ScooterRatingResponse{
 		ScooterId: rating.ScooterID,
