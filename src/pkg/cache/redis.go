@@ -90,7 +90,6 @@ func (r *Redis) GeoRadius(ctx context.Context, key string, longitude, latitude, 
 		WithCoord:   false,
 		WithDist:    false,
 		WithGeoHash: false,
-		Count:       100,
 		Sort:        "ASC",
 	}
 

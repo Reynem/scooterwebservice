@@ -1,0 +1,24 @@
+package events
+
+import "time"
+
+type EventType string
+
+const (
+	EventTripReserved EventType = "trip.reserved"
+	EventTripStarted  EventType = "trip.started"
+	EventTripFinished EventType = "trip.finished"
+	EventTripCanceled EventType = "trip.canceled"
+)
+
+type TripEvent struct {
+	Type      EventType `json:"type"`
+	TripID    string    `json:"trip_id"`
+	UserID    string    `json:"user_id"`
+	ScooterID string    `json:"scooter_id"`
+
+	Latitude  float64 `json:"latitude,omitempty"`
+	Longitude float64 `json:"longitude,omitempty"`
+
+	OccurredAt time.Time `json:"occurred_at"`
+}

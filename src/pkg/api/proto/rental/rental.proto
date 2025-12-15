@@ -9,6 +9,10 @@ import "google/protobuf/timestamp.proto";
 service RentalService {
     rpc ReserveScooter(ReserveRequest) returns (ReserveResponse);
     rpc StartTrip(StartTripRequest) returns (TripResponse);
+    rpc EndTrip(EndTripRequest) returns (TripResponse);
+    rpc CancelReservation(CancelReservationRequest) returns (CancelReservationResponse);
+    rpc GetActiveTrip(GetActiveTripRequest) returns (TripResponse);
+    rpc GetTripHistory(GetTripHistoryRequest) returns (GetTripHistoryResponse);
 }
 
 enum TripStatus {
@@ -17,6 +21,23 @@ enum TripStatus {
     TRIP_STATUS_PAUSED = 2;
     TRIP_STATUS_FINISHED = 3;
     TRIP_STATUS_CANCELED = 4;
+}
+
+message Trip {
+    string id = 1;
+    string user_id = 2;
+    string scooter_id = 3;
+    TripStatus status = 4;
+    google.protobuf.Timestamp reserved_at = 5;
+    google.protobuf.Timestamp started_at = 6;
+    google.protobuf.Timestamp ended_at = 7;
+    google.protobuf.Timestamp expires_at = 8;
+    double start_latitude = 9;
+    double start_longitude = 10;
+    double end_latitude = 11;
+    double end_longitude = 12;
+    double total_distance = 13;
+    double total_cost = 14;
 }
 
 message ReserveRequest {
@@ -34,8 +55,45 @@ message ReserveResponse {
 message StartTripRequest {
     string trip_id = 1;
     string user_id = 2;
+    double latitude = 3;
+    double longitude = 4;
+}
+
+message EndTripRequest {
+    string trip_id = 1;
+    string user_id = 2;
+    double latitude = 3;
+    double longitude = 4;
+}
+
+message CancelReservationRequest {
+    string trip_id = 1;
+    string user_id = 2;
+}
+
+message CancelReservationResponse {
+    bool success = 1;
+}
+
+message GetActiveTripRequest {
+    string user_id = 1;
+}
+
+message GetTripHistoryRequest {
+    string user_id = 1;
+    int32 page = 2;
+    int32 limit = 3;
+}
+
+message GetTripHistoryResponse {
+    repeated Trip trips = 1;
+    int32 total = 2;
+    int32 page = 3;
+    int32 limit = 4;
 }
 
 message TripResponse {
-    
+    Trip trip = 1;
+    bool success = 2;
+    string error_message = 3;
 }
