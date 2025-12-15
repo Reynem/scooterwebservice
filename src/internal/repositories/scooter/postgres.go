@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"scooterwebservice/internal/services/scooter/models"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -13,16 +14,6 @@ import (
 var (
 	ErrScooterNotFound = errors.New("scooter not found")
 )
-
-type Repository interface {
-	Create(ctx context.Context, scooter *Scooter) error
-	Get(ctx context.Context, id string) (*Scooter, error)
-	GetAllAvailable(ctx context.Context) ([]*Scooter, error)
-	Update(ctx context.Context, scooter *Scooter) error
-	Delete(ctx context.Context, id string) error
-	UpdateStatus(ctx context.Context, id, status string) error
-	UpdateLocation(ctx context.Context, id string, latitude, longitude float64) error
-}
 
 type ScooterRepository struct {
 	db *pgxpool.Pool
@@ -35,7 +26,7 @@ func NewScooterRepository(db *pgxpool.Pool) *ScooterRepository {
 }
 
 // Создаём самокат
-func (r *ScooterRepository) Create(ctx context.Context, scooter *Scooter) error {
+func (r *ScooterRepository) Create(ctx context.Context, scooter *models.Scooter) error {
 	if scooter.ID == "" {
 		scooter.ID = uuid.New().String()
 	}
@@ -56,13 +47,13 @@ func (r *ScooterRepository) Create(ctx context.Context, scooter *Scooter) error 
 }
 
 // Получаем самокат
-func (r *ScooterRepository) Get(ctx context.Context, id string) (*Scooter, error) {
+func (r *ScooterRepository) Get(ctx context.Context, id string) (*models.Scooter, error) {
 	query := `
 		SELECT id, name, current_charge, latitude, longitude, status, created_at, updated_at
 		FROM scooters WHERE id = $1
 	`
 
-	var scooter Scooter
+	var scooter models.Scooter
 	err := r.db.QueryRow(ctx, query, id).Scan(&scooter.ID, &scooter.Name,
 		&scooter.CurrentCharge, &scooter.Latitude, &scooter.Longitude, &scooter.Status,
 		&scooter.CreatedAt, &scooter.UpdatedAt)
@@ -78,21 +69,21 @@ func (r *ScooterRepository) Get(ctx context.Context, id string) (*Scooter, error
 }
 
 // Получаем все доступные самокаты
-func (r *ScooterRepository) GetAllAvailable(ctx context.Context) ([]*Scooter, error) {
+func (r *ScooterRepository) GetAllAvailable(ctx context.Context) ([]*models.Scooter, error) {
 	query := `
 		SELECT id, name, current_charge, latitude, longitude, status, created_at, updated_at
 		FROM scooters WHERE status = $1
 	`
 
-	rows, err := r.db.Query(ctx, query, StatusAvailable)
+	rows, err := r.db.Query(ctx, query, models.StatusAvailable)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get all available scooter rows: %w", err)
 	}
 	defer rows.Close()
 
-	var scooters []*Scooter
+	var scooters []*models.Scooter
 	for rows.Next() {
-		var scooter Scooter
+		var scooter models.Scooter
 		err := rows.Scan(&scooter.ID, &scooter.Name, &scooter.CurrentCharge,
 			&scooter.Latitude, &scooter.Longitude, &scooter.Status,
 			&scooter.CreatedAt, &scooter.UpdatedAt)
@@ -112,7 +103,7 @@ func (r *ScooterRepository) GetAllAvailable(ctx context.Context) ([]*Scooter, er
 }
 
 // Обновляем данные самоката
-func (r *ScooterRepository) Update(ctx context.Context, scooter *Scooter) error {
+func (r *ScooterRepository) Update(ctx context.Context, scooter *models.Scooter) error {
 	query := `
 		UPDATE scooters
 		SET name = $1, current_charge = $2, latitude = $3, longitude = $4, status = $5, updated_at = NOW()
