@@ -2,9 +2,10 @@ package rental
 
 import (
 	"context"
+	"errors"
+	"math"
 	"time"
 
-	"scooterwebservice/internal/services/rental/manager"
 	"scooterwebservice/internal/services/rental/models"
 	"scooterwebservice/internal/transport/kafka/events"
 	kafka "scooterwebservice/internal/transport/kafka/rental"
@@ -12,19 +13,25 @@ import (
 	"github.com/google/uuid"
 )
 
+const (
+	EarthRadiusKm = 6371.0
+)
+
 type RentalService struct {
-	repo           models.TripRepository
-	kafkaProducer  *kafka.KafkaProducer
-	manager        *manager.TripManager
-	reservationTTL time.Duration
+	repo            models.TripRepository
+	kafkaProducer   kafka.RentalProducer
+	reservationTTL  time.Duration
+	PricePerMinute  float64
+	PriceBaseUnlock float64
 }
 
-func NewRentalService(repo models.TripRepository, kafkaProducer *kafka.KafkaProducer, reservationTTL time.Duration) *RentalService {
+func NewRentalService(repo models.TripRepository, kafkaProducer kafka.RentalProducer, reservationTTL time.Duration, pricePerMinute, priceBaseUnlock float64) *RentalService {
 	return &RentalService{
-		repo:           repo,
-		kafkaProducer:  kafkaProducer,
-		manager:        manager.NewTripManager(),
-		reservationTTL: reservationTTL,
+		repo:            repo,
+		kafkaProducer:   kafkaProducer,
+		reservationTTL:  reservationTTL,
+		PricePerMinute:  pricePerMinute,
+		PriceBaseUnlock: priceBaseUnlock,
 	}
 }
 
@@ -38,27 +45,22 @@ func (s *RentalService) ReserveScooter(ctx context.Context, userID, scooterID st
 		ExpiresAt:  time.Now().Add(s.reservationTTL),
 	}
 
-	if err := s.manager.Reserve(userID, scooterID, trip.ID); err != nil {
-		return nil, err
-	}
-
-	if err := s.repo.Create(ctx, trip); err != nil {
-		s.manager.Release(userID, scooterID)
+	if err := s.repo.CreateAtomic(ctx, trip); err != nil {
 		return nil, err
 	}
 
 	_ = s.kafkaProducer.Publish(ctx, events.TripEvent{
-		Type:      events.EventTripReserved,
-		TripID:    trip.ID,
-		UserID:    userID,
-		ScooterID: scooterID,
+		Type:       events.EventTripReserved,
+		TripID:     trip.ID,
+		UserID:     userID,
+		ScooterID:  scooterID,
+		OccurredAt: time.Now(),
 	})
 
 	return trip, nil
 }
 
 func (s *RentalService) StartTrip(ctx context.Context, tripID, userID string, lat, lon float64) (*models.Trip, error) {
-
 	trip, err := s.repo.GetByID(ctx, tripID)
 	if err != nil {
 		return nil, err
@@ -80,10 +82,13 @@ func (s *RentalService) StartTrip(ctx context.Context, tripID, userID string, la
 	}
 
 	_ = s.kafkaProducer.Publish(ctx, events.TripEvent{
-		Type:      events.EventTripStarted,
-		TripID:    trip.ID,
-		UserID:    userID,
-		ScooterID: trip.ScooterID,
+		Type:       events.EventTripStarted,
+		TripID:     trip.ID,
+		UserID:     userID,
+		ScooterID:  trip.ScooterID,
+		Latitude:   lat,
+		Longitude:  lon,
+		OccurredAt: now,
 	})
 
 	return trip, nil
@@ -100,26 +105,91 @@ func (s *RentalService) EndTrip(ctx context.Context, tripID, userID string, lat,
 	}
 
 	now := time.Now()
+
+	if trip.StartedAt == nil {
+		return nil, errors.New("trip started time is missing")
+	}
+
+	durationMin := now.Sub(*trip.StartedAt).Minutes()
+	distanceKm := calculateHaversineDistance(trip.StartLatitude, trip.StartLongitude, lat, lon)
+
 	trip.Status = models.TripStatusFinished
 	trip.EndedAt = &now
 	trip.EndLatitude = &lat
 	trip.EndLongitude = &lon
+
+	trip.TotalDistance = distanceKm
+	trip.TotalCost = s.PriceBaseUnlock + (durationMin * s.PricePerMinute)
+
+	trip.TotalCost = math.Round(trip.TotalCost*100) / 100
+
 	trip.UpdatedAt = now
 
 	if err := s.repo.Update(ctx, trip); err != nil {
 		return nil, err
 	}
 
-	s.manager.Release(userID, trip.ScooterID)
-
 	_ = s.kafkaProducer.Publish(ctx, events.TripEvent{
-		Type:      events.EventTripFinished,
-		TripID:    trip.ID,
-		UserID:    userID,
-		ScooterID: trip.ScooterID,
-		Latitude:  lat,
-		Longitude: lon,
+		Type:       events.EventTripFinished,
+		TripID:     trip.ID,
+		UserID:     userID,
+		ScooterID:  trip.ScooterID,
+		Latitude:   lat,
+		Longitude:  lon,
+		OccurredAt: now,
+		TotalPrice: trip.TotalCost,
+		Distance:   trip.TotalDistance,
 	})
 
 	return trip, nil
+}
+
+func (s *RentalService) CancelReservation(ctx context.Context, tripID, userID string) error {
+	trip, err := s.repo.GetByID(ctx, tripID)
+	if err != nil {
+		return err
+	}
+
+	if trip.UserID != userID || trip.Status != models.TripStatusReserved {
+		return models.ErrInvalidTripState
+	}
+
+	now := time.Now()
+	trip.Status = models.TripStatusCanceled
+	trip.EndedAt = &now
+	trip.UpdatedAt = now
+
+	if err := s.repo.Update(ctx, trip); err != nil {
+		return err
+	}
+
+	_ = s.kafkaProducer.Publish(ctx, events.TripEvent{
+		Type:       events.EventTripCanceled,
+		TripID:     trip.ID,
+		UserID:     userID,
+		ScooterID:  trip.ScooterID,
+		OccurredAt: now,
+	})
+
+	return nil
+}
+
+func (s *RentalService) GetActiveTrip(ctx context.Context, userID string) (*models.Trip, error) {
+	return s.repo.GetActiveByUser(ctx, userID)
+}
+
+// --- Helpers ---
+
+func calculateHaversineDistance(lat1, lon1, lat2, lon2 float64) float64 {
+	dLat := (lat2 - lat1) * (math.Pi / 180.0)
+	dLon := (lon2 - lon1) * (math.Pi / 180.0)
+
+	lat1Rad := lat1 * (math.Pi / 180.0)
+	lat2Rad := lat2 * (math.Pi / 180.0)
+
+	a := math.Sin(dLat/2)*math.Sin(dLat/2) +
+		math.Sin(dLon/2)*math.Sin(dLon/2)*math.Cos(lat1Rad)*math.Cos(lat2Rad)
+	c := 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
+
+	return EarthRadiusKm * c
 }

@@ -9,6 +9,10 @@ import (
 	"github.com/segmentio/kafka-go"
 )
 
+type RentalProducer interface {
+	Publish(ctx context.Context, event events.TripEvent) error
+}
+
 type KafkaProducer struct {
 	writer *kafka.Writer
 }

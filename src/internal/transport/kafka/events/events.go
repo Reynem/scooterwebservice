@@ -34,4 +34,7 @@ type TripEvent struct {
 	Longitude float64 `json:"longitude,omitempty"`
 
 	OccurredAt time.Time `json:"occurred_at"`
+
+	TotalPrice float64 `json:"total_price,omitempty"`
+	Distance   float64 `json:"distance,omitempty"`
 }

@@ -11,7 +11,6 @@ type TripStatus string
 const (
 	TripStatusReserved TripStatus = "reserved"
 	TripStatusActive   TripStatus = "active"
-	TripStatusPaused   TripStatus = "paused"
 	TripStatusFinished TripStatus = "finished"
 	TripStatusCanceled TripStatus = "canceled"
 )
@@ -30,24 +29,22 @@ type Trip struct {
 	ScooterID      string
 	Status         TripStatus
 	ReservedAt     time.Time
-	StartedAt      *time.Time
-	EndedAt        *time.Time
+	StartedAt      *time.Time // может быть NULL в бд
+	EndedAt        *time.Time // может быть NULL в бд
 	ExpiresAt      time.Time
 	StartLatitude  float64
 	StartLongitude float64
-	EndLatitude    *float64
-	EndLongitude   *float64
+	EndLatitude    *float64 // может быть NULL в бд
+	EndLongitude   *float64 // может быть NULL в бд
 	TotalDistance  float64
 	TotalCost      float64
 	CreatedAt      time.Time
 	UpdatedAt      time.Time
 }
-
 type TripRepository interface {
-	Create(ctx context.Context, trip *Trip) error
+	CreateAtomic(ctx context.Context, trip *Trip) error
 	Update(ctx context.Context, trip *Trip) error
 	GetByID(ctx context.Context, id string) (*Trip, error)
 	GetActiveByUser(ctx context.Context, userID string) (*Trip, error)
 	GetHistoryByUser(ctx context.Context, userID string, limit, offset int) ([]*Trip, int, error)
-	GetReservationsExpiringBefore(ctx context.Context, before time.Time) ([]*Trip, error)
 }

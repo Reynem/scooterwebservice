@@ -18,9 +18,8 @@ service RentalService {
 enum TripStatus {
     TRIP_STATUS_RESERVED = 0;
     TRIP_STATUS_ACTIVE = 1;
-    TRIP_STATUS_PAUSED = 2;
-    TRIP_STATUS_FINISHED = 3;
-    TRIP_STATUS_CANCELED = 4;
+    TRIP_STATUS_FINISHED = 2;
+    TRIP_STATUS_CANCELED = 3;
 }
 
 message Trip {
