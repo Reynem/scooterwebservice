@@ -11,6 +11,10 @@ type RatingEventHandler struct {
 	service *geomap.GeoMapService
 }
 
+func NewRatingEventHandler(svc *geomap.GeoMapService) *RatingEventHandler {
+	return &RatingEventHandler{service: svc}
+}
+
 func (h *RatingEventHandler) Handle(ctx context.Context, e events.RateEvent) error {
 
 	return h.service.HandleRatingEvent(ctx, models.RatingEvent{
@@ -20,6 +24,10 @@ func (h *RatingEventHandler) Handle(ctx context.Context, e events.RateEvent) err
 
 type TripEventHandler struct {
 	service *geomap.GeoMapService
+}
+
+func NewTripEventHandler(svc *geomap.GeoMapService) *TripEventHandler {
+	return &TripEventHandler{service: svc}
 }
 
 func (h *TripEventHandler) Handle(ctx context.Context, e events.TripEvent,

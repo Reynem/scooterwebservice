@@ -4,8 +4,6 @@ option go_package = "scooterwebservice/pkg/api/proto/geomap";
 
 package geomap;
 
-syntax = "proto3";
-
 service GeoMapService {
   rpc GetInRadius(GetInRadiusRequest) returns (GetInRadiusResponse);
 }

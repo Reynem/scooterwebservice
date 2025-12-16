@@ -2,6 +2,7 @@ package geomap
 
 import (
 	"context"
+	"fmt"
 	"scooterwebservice/internal/services/geomap/models"
 	"scooterwebservice/pkg/cache"
 	"time"
@@ -89,6 +90,10 @@ func (s *GeoMapService) HandleRatingEvent(ctx context.Context, e models.RatingEv
 }
 
 func (s *GeoMapService) GetAllAvailableInRadius(ctx context.Context, lat, lon, radius float64) ([]models.ScooterInfo, error) {
+	if radius <= 0 {
+		return nil, fmt.Errorf("radius must be positive")
+	}
+
 	ids, err := s.cache.GeoRadius(ctx, geoKey, lon, lat, radius)
 	if err != nil {
 		return nil, err
