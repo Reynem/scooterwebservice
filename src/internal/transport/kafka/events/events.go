@@ -2,6 +2,13 @@ package events
 
 import "time"
 
+const (
+	StatusUnknown   = "unknown"
+	StatusAvailable = "available"
+	StatusRented    = "rented"
+	StatusBroken    = "broken"
+)
+
 type EventType string
 
 const EventTripRated = "trip.rated"

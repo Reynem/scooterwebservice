@@ -12,7 +12,6 @@ import (
 	"scooterwebservice/internal/services/scooter/config"
 	srv "scooterwebservice/internal/transport/grpc/scooter"
 	"scooterwebservice/internal/transport/kafka"
-	"scooterwebservice/internal/transport/kafka/events"
 	cons "scooterwebservice/internal/transport/kafka/scooter"
 	"scooterwebservice/pkg/database"
 	"scooterwebservice/pkg/logger"
@@ -64,7 +63,7 @@ func main() {
 
 	tripConsumerHandler := cons.NewTripEventConsumer(svc)
 
-	consumer := kafka.NewConsumer[events.TripEvent](
+	consumer := kafka.NewConsumer(
 		cfg.KafkaConfig.Brokers,
 		cfg.KafkaConfig.GroupID,
 		cfg.KafkaConfig.Topics.TripEvents,

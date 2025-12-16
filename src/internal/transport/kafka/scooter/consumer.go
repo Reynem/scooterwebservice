@@ -2,7 +2,7 @@ package scooter
 
 import (
 	"context"
-	"scooterwebservice/internal/services/geomap/models"
+
 	"scooterwebservice/internal/services/scooter"
 	"scooterwebservice/internal/transport/kafka/events"
 )
@@ -24,21 +24,21 @@ func (c *TripEventConsumer) Handle(ctx context.Context, event events.TripEvent) 
 		return c.scooterService.UpdateScooterStatus(
 			ctx,
 			event.ScooterID,
-			models.StatusRented,
+			events.StatusRented,
 		)
 
 	case events.EventTripStarted:
 		return c.scooterService.UpdateScooterStatus(
 			ctx,
 			event.ScooterID,
-			models.StatusRented,
+			events.StatusRented,
 		)
 
 	case events.EventTripFinished:
 		if err := c.scooterService.UpdateScooterStatus(
 			ctx,
 			event.ScooterID,
-			models.StatusAvailable,
+			events.StatusAvailable,
 		); err != nil {
 			return err
 		}
@@ -54,7 +54,7 @@ func (c *TripEventConsumer) Handle(ctx context.Context, event events.TripEvent) 
 		return c.scooterService.UpdateScooterStatus(
 			ctx,
 			event.ScooterID,
-			models.StatusAvailable,
+			events.StatusAvailable,
 		)
 
 	}

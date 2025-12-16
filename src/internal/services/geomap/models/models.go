@@ -12,16 +12,6 @@ const (
 	StatusBroken    = "broken"
 )
 
-type ScooterRentedEvent struct {
-	ScooterID string `json:"scooter_id"`
-}
-
-type ScooterReturnedEvent struct {
-	ScooterID string  `json:"scooter_id"`
-	Latitude  float64 `json:"latitude"`
-	Longitude float64 `json:"longitude"`
-}
-
 type ScooterClient interface {
 	GetAllAvailableScooters(ctx context.Context) ([]ScooterInfo, error)
 }

@@ -36,6 +36,10 @@ func NewRentalService(repo models.TripRepository, kafkaProducer kafka.RentalProd
 }
 
 func (s *RentalService) ReserveScooter(ctx context.Context, userID, scooterID string) (*models.Trip, error) {
+	if err := validateIDs(userID, scooterID); err != nil {
+		return nil, err
+	}
+
 	trip := &models.Trip{
 		ID:         uuid.NewString(),
 		UserID:     userID,
@@ -61,8 +65,19 @@ func (s *RentalService) ReserveScooter(ctx context.Context, userID, scooterID st
 }
 
 func (s *RentalService) StartTrip(ctx context.Context, tripID, userID string, lat, lon float64) (*models.Trip, error) {
+	if err := validateIDs(tripID, userID); err != nil {
+		return nil, err
+	}
+
+	if lat < -90 || lat > 90 || lon < -180 || lon > 180 {
+		return nil, errors.New("invalid coordinates for trip start")
+	}
+
 	trip, err := s.repo.GetByID(ctx, tripID)
 	if err != nil {
+		if errors.Is(err, models.ErrTripNotFound) {
+			return nil, models.ErrTripNotFound
+		}
 		return nil, err
 	}
 
@@ -93,10 +108,20 @@ func (s *RentalService) StartTrip(ctx context.Context, tripID, userID string, la
 
 	return trip, nil
 }
-
 func (s *RentalService) EndTrip(ctx context.Context, tripID, userID string, lat, lon float64) (*models.Trip, error) {
+	if err := validateIDs(tripID, userID); err != nil {
+		return nil, err
+	}
+
+	if lat < -90 || lat > 90 || lon < -180 || lon > 180 {
+		return nil, errors.New("invalid coordinates for trip end")
+	}
+
 	trip, err := s.repo.GetByID(ctx, tripID)
 	if err != nil {
+		if errors.Is(err, models.ErrTripNotFound) {
+			return nil, models.ErrTripNotFound
+		}
 		return nil, err
 	}
 
@@ -107,7 +132,7 @@ func (s *RentalService) EndTrip(ctx context.Context, tripID, userID string, lat,
 	now := time.Now()
 
 	if trip.StartedAt == nil {
-		return nil, errors.New("trip started time is missing")
+		return nil, models.ErrMissingStartTime
 	}
 
 	durationMin := now.Sub(*trip.StartedAt).Minutes()
@@ -145,8 +170,15 @@ func (s *RentalService) EndTrip(ctx context.Context, tripID, userID string, lat,
 }
 
 func (s *RentalService) CancelReservation(ctx context.Context, tripID, userID string) error {
+	if err := validateIDs(tripID, userID); err != nil {
+		return err
+	}
+
 	trip, err := s.repo.GetByID(ctx, tripID)
 	if err != nil {
+		if errors.Is(err, models.ErrTripNotFound) {
+			return models.ErrTripNotFound
+		}
 		return err
 	}
 
@@ -175,11 +207,32 @@ func (s *RentalService) CancelReservation(ctx context.Context, tripID, userID st
 }
 
 func (s *RentalService) GetActiveTrip(ctx context.Context, userID string) (*models.Trip, error) {
+	if err := validateIDs(userID); err != nil {
+		return nil, err
+	}
+
 	return s.repo.GetActiveByUser(ctx, userID)
+}
+
+func (s *RentalService) GetTripHistory(ctx context.Context, userID string, limit, offset int) ([]*models.Trip, int, error) {
+	if err := validateIDs(userID); err != nil {
+		return nil, 0, err
+	}
+
+	if limit <= 0 || limit > 100 {
+		return nil, 0, errors.New("limit must be between 1 and 100")
+	}
+
+	if offset < 0 {
+		return nil, 0, errors.New("offset cannot be negative")
+	}
+
+	return s.repo.GetHistoryByUser(ctx, userID, limit, offset)
 }
 
 // --- Helpers ---
 
+// calculateHaversineDistance использует формулу гаверсинуса для расчета расстояния между двумя координатами
 func calculateHaversineDistance(lat1, lon1, lat2, lon2 float64) float64 {
 	dLat := (lat2 - lat1) * (math.Pi / 180.0)
 	dLon := (lon2 - lon1) * (math.Pi / 180.0)
@@ -192,4 +245,13 @@ func calculateHaversineDistance(lat1, lon1, lat2, lon2 float64) float64 {
 	c := 2 * math.Atan2(math.Sqrt(a), math.Sqrt(1-a))
 
 	return EarthRadiusKm * c
+}
+
+func validateIDs(ids ...string) error {
+	for _, id := range ids {
+		if id == "" {
+			return models.ErrEmptyFields
+		}
+	}
+	return nil
 }

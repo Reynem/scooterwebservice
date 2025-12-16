@@ -21,6 +21,8 @@ var (
 	ErrTripNotFound        = errors.New("trip not found")
 	ErrTripExpired         = errors.New("trip reservation expired")
 	ErrInvalidTripState    = errors.New("invalid trip state transition")
+	ErrEmptyFields         = errors.New("id or scooter id are empty")
+	ErrMissingStartTime    = errors.New("start time os empty")
 )
 
 type Trip struct {
