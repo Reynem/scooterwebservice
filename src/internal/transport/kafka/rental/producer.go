@@ -43,6 +43,18 @@ func (p *KafkaProducer) Publish(ctx context.Context, event events.TripEvent) err
 	})
 }
 
+func (p *KafkaProducer) PublishGeneric(ctx context.Context, key string, event interface{}) error {
+	data, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+
+	return p.writer.WriteMessages(ctx, kafka.Message{
+		Key:   []byte(key),
+		Value: data,
+	})
+}
+
 func (p *KafkaProducer) Close() error {
 	return p.writer.Close()
 }

@@ -8,7 +8,6 @@ import (
 	"scooterwebservice/internal/services/scooter"
 	"scooterwebservice/internal/services/scooter/models"
 	pb "scooterwebservice/pkg/api/proto/scooter"
-	"strconv"
 
 	"github.com/google/uuid"
 	"google.golang.org/grpc"
@@ -38,9 +37,11 @@ func NewServer(service *scooter.ScooterService, address string, port int) *Scoot
 }
 
 func (s *ScooterServer) Run() error {
-	lis, err := net.Listen("tcp", s.address+":"+strconv.Itoa(s.port))
+	addr := fmt.Sprintf("%s:%d", s.address, s.port)
+
+	lis, err := net.Listen("tcp", addr)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to listen on %s: %w", addr, err)
 	}
 
 	pb.RegisterScooterServiceServer(s.grpcServer, s)

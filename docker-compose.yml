@@ -35,6 +35,8 @@ services:
       KAFKA_BROKER_ID: 1
       KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
 
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+
       KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
 
@@ -47,6 +49,22 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  kafka-init:
+    image: confluentinc/cp-kafka:7.3.2
+    container_name: kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    command: 
+      [
+        "bash", "-c", 
+        "echo 'Waiting for Kafka to be fully ready...' && \
+        sleep 5 && \
+        kafka-topics --create --topic trip-events --if-not-exists --bootstrap-server kafka:9092 --partitions 1 --replication-factor 1 && \
+        kafka-topics --create --topic rating-events --if-not-exists --bootstrap-server kafka:9092 --partitions 1 --replication-factor 1 && \
+        echo 'Kafka topics created.'"
+      ]
 
 
   # redis for services
@@ -80,6 +98,10 @@ services:
     depends_on:
       postgres:
         condition: service_started
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
     ports:
       - 8082:8082
     
@@ -95,6 +117,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
     ports:
       - 8080:8080
     restart: unless-stopped
@@ -111,6 +135,8 @@ services:
         condition: service_healthy
       kafka:
         condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
     ports:
       - 8081:8081
     restart: unless-stopped

@@ -14,6 +14,6 @@ func NewRateEventConsumer(service *rating.RatingService) *RateEventConsumer {
 	return &RateEventConsumer{service: service}
 }
 
-func (c *RateEventConsumer) Handle(ctx context.Context, event models.KafkaEvent) error {
+func (c *RateEventConsumer) Handle(ctx context.Context, event models.RateEvent) error {
 	return c.service.ProcessEvent(ctx, event)
 }

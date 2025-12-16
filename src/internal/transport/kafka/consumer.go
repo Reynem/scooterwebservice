@@ -4,7 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
+	"fmt"
 
 	"github.com/segmentio/kafka-go"
 )
@@ -46,12 +46,11 @@ func (c *Consumer[T]) Run(ctx context.Context) error {
 
 		var event T
 		if err := json.Unmarshal(msg.Value, &event); err != nil {
-			log.Printf("kafka unmarshal error: %v", err)
-			continue
+			return fmt.Errorf("kafka unmarshal error: %v", err)
 		}
 
 		if err := c.handler.Handle(ctx, event); err != nil {
-			log.Printf("kafka handler error: %v", err)
+			return fmt.Errorf("kafka handler error: %v", err)
 		}
 	}
 }

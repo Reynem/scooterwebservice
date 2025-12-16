@@ -9,7 +9,7 @@ import (
 )
 
 type ScooterConfig struct {
-	Address  string `env:"GRPC_PORT" env-default:"localhost"`
+	Address  string `env:"GRPC_ADDRESS" env-default:"localhost"`
 	Port     int    `env:"GRPC_PORT" env-default:"50051"`
 	LogLevel string `env:"LOG_LEVEL" env-default:"info"`
 

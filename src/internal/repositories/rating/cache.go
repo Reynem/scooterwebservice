@@ -25,7 +25,7 @@ func (c *CacheRatingRepository) Close() error {
 	return c.cache.Close()
 }
 
-func (r *CacheRatingRepository) SaveRating(ctx context.Context, event models.KafkaEvent) error {
+func (r *CacheRatingRepository) SaveRating(ctx context.Context, event models.RateEvent) error {
 	if err := r.repo.SaveRating(ctx, event); err != nil {
 		return err
 	}

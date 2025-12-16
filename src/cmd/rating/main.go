@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"flag"
-	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -106,5 +105,5 @@ func main() {
 
 	wg.Wait()
 	lg.Info(ctx, "All services stopped gracefully")
-	fmt.Println("Server Stopped")
+	lg.Info(ctx, "Server Stopped")
 }
