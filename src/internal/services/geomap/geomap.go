@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 	"scooterwebservice/internal/services/geomap/models"
-	"scooterwebservice/pkg/cache"
+	"scooterwebservice/pkg/logger"
 	"time"
 )
 
@@ -14,32 +14,42 @@ const (
 )
 
 type GeoMapService struct {
-	scooter models.ScooterClient
-	rating  models.RatingClient
-	cache   *cache.Redis
+	scooter  models.ScooterClient
+	rating   models.RatingClient
+	cache    models.Cache
+	cacheTTL time.Duration
 }
 
-func NewGeoMapService(scooter models.ScooterClient, rating models.RatingClient, cache *cache.Redis) (*GeoMapService, error) {
+func NewGeoMapService(scooter models.ScooterClient, rating models.RatingClient, cache models.Cache, ttl time.Duration, skipInit bool) (*GeoMapService, error) {
 	service := &GeoMapService{
-		scooter: scooter,
-		rating:  rating,
-		cache:   cache,
+		scooter:  scooter,
+		rating:   rating,
+		cache:    cache,
+		cacheTTL: ttl,
 	}
 
-	if err := service.initCache(context.Background()); err != nil {
-		return nil, err
+	if skipInit == false {
+		if err := service.initCache(context.Background()); err != nil {
+			return nil, err
+		}
 	}
 
 	return service, nil
 }
 
 func (s *GeoMapService) initCache(ctx context.Context) error {
+	lg := logger.LoggerFromContext(ctx)
+
+	lg.Info(ctx, "Init Geomap")
+
 	scooters, err := s.scooter.GetAllAvailableScooters(ctx)
 	if err != nil {
 		return err
 	}
 
 	for _, sc := range scooters {
+		lg.Info(ctx, "Getting Scooter rating: ", logger.StringField("scooter_id", sc.ID))
+
 		rating, err := s.rating.GetScooterRating(ctx, sc.ID)
 		if err != nil {
 			return err
@@ -58,7 +68,9 @@ func (s *GeoMapService) initCache(ctx context.Context) error {
 }
 
 func (s *GeoMapService) HandleTripEvent(ctx context.Context, e models.TripEvent) error {
+	lg := logger.LoggerFromContext(ctx)
 
+	lg.Info(ctx, "Handling Trip Event")
 	switch e.Type {
 	case models.TripReserved, models.TripStarted:
 		return s.removeScooter(ctx, e.ScooterID)
@@ -71,6 +83,10 @@ func (s *GeoMapService) HandleTripEvent(ctx context.Context, e models.TripEvent)
 }
 
 func (s *GeoMapService) HandleRatingEvent(ctx context.Context, e models.RatingEvent) error {
+	lg := logger.LoggerFromContext(ctx)
+
+	lg.Info(ctx, "Handling Rating Event")
+
 	rating, err := s.rating.GetScooterRating(ctx, e.ScooterID)
 	if err != nil {
 		return err
@@ -86,10 +102,14 @@ func (s *GeoMapService) HandleRatingEvent(ctx context.Context, e models.RatingEv
 	sc.Rating = rating
 	sc.UpdatedAt = time.Now()
 
-	return s.cache.SetJSON(ctx, key, sc, s.cache.Config.TTL)
+	return s.cache.SetJSON(ctx, key, sc, s.cacheTTL)
 }
 
 func (s *GeoMapService) GetAllAvailableInRadius(ctx context.Context, lat, lon, radius float64) ([]models.ScooterInfo, error) {
+	lg := logger.LoggerFromContext(ctx)
+
+	lg.Info(ctx, "Handling AllAvailableInRadius")
+
 	if radius <= 0 {
 		return nil, fmt.Errorf("radius must be positive")
 	}
@@ -106,6 +126,7 @@ func (s *GeoMapService) GetAllAvailableInRadius(ctx context.Context, lat, lon, r
 		if err := s.cache.GetJSON(ctx, scooterCachePrefix+id, &sc); err != nil {
 			continue
 		}
+
 		result = append(result, sc)
 	}
 
@@ -129,7 +150,7 @@ func (s *GeoMapService) saveScooter(ctx context.Context, sc models.ScooterInfo) 
 		_ = s.cache.GeoRemove(ctx, geoKey, sc.ID)
 	}
 
-	return s.cache.SetJSON(ctx, key, sc, s.cache.Config.TTL)
+	return s.cache.SetJSON(ctx, key, sc, s.cacheTTL)
 }
 
 func (s *GeoMapService) removeScooter(ctx context.Context, scooterID string) error {
@@ -139,11 +160,15 @@ func (s *GeoMapService) removeScooter(ctx context.Context, scooterID string) err
 }
 
 func (s *GeoMapService) addScooterFromService(ctx context.Context, scooterID string) error {
+	lg := logger.LoggerFromContext(ctx)
+
+	lg.Info(ctx, "addScooterFromService", logger.StringField("msg", "requesting scooter"), logger.StringField("scooter_id", scooterID))
 	sc, err := s.scooter.GetScooter(ctx, scooterID)
 	if err != nil {
 		return err
 	}
 
+	lg.Info(ctx, "addScooterFromService", logger.StringField("msg", "requesting scooter rating"), logger.StringField("scooter_id", sc.ID))
 	rating, err := s.rating.GetScooterRating(ctx, scooterID)
 	if err != nil {
 		return err

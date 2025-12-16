@@ -63,7 +63,7 @@ func main() {
 	scooterClient := client.NewGRPCScooterClient(scooterConn)
 	ratingClient := client.NewGRPCRatingClient(ratingConn)
 
-	geoMapService, err := geomap.NewGeoMapService(scooterClient, ratingClient, redisCache)
+	geoMapService, err := geomap.NewGeoMapService(scooterClient, ratingClient, redisCache, cfg.RedisConfig.TTL, false)
 	if err != nil {
 		lg.Fatal(ctx, "failed to initialize GeoMapService (initCache)", logger.StringField("err", err.Error()))
 	}
@@ -128,5 +128,5 @@ func main() {
 	lg.Info(ctx, "Waiting for services to finish...")
 	wg.Wait()
 	lg.Info(ctx, "All services stopped gracefully")
-	fmt.Println("Server Stopped")
+	lg.Info(ctx, "Server Stopped")
 }

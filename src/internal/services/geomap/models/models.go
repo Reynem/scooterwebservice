@@ -68,3 +68,12 @@ type Category struct {
 	Stars int
 	Score float64
 }
+
+type Cache interface {
+	GeoAdd(ctx context.Context, key string, lon, lat float64, member string) error
+	GeoRemove(ctx context.Context, key, member string) error
+	SetJSON(ctx context.Context, key string, value interface{}, ttl time.Duration) error
+	GetJSON(ctx context.Context, key string, dest interface{}) error
+	Delete(ctx context.Context, key string) error
+	GeoRadius(ctx context.Context, key string, lon, lat, radius float64) ([]string, error)
+}
