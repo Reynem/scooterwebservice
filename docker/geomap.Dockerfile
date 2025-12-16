@@ -65,6 +65,4 @@ COPY --from=builder /app/config/.env /app/config/.env
 
 USER appuser
 
-EXPOSE 8080
-
 CMD ["/app/geomap", "-env", "/app/config/.env"]
