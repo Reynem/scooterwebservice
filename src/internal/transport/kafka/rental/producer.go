@@ -24,7 +24,9 @@ func NewKafkaProducer(brokers []string, topic string) *KafkaProducer {
 }
 
 func (p *KafkaProducer) Publish(ctx context.Context, event events.TripEvent) error {
-	event.OccurredAt = time.Now()
+	if event.OccurredAt.IsZero() {
+		event.OccurredAt = time.Now()
+	}
 
 	data, err := json.Marshal(event)
 	if err != nil {

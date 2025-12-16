@@ -17,6 +17,11 @@ COPY src/cmd/rating ./cmd/rating
 COPY src/internal/services/rating ./internal/services/rating
 COPY src/internal/repositories/rating ./internal/repositories/rating
 COPY src/internal/transport/grpc/rating ./internal/transport/grpc/rating
+
+COPY src/internal/transport/kafka/config ./internal/transport/kafka/config
+COPY src/internal/transport/kafka/consumer.go ./internal/transport/kafka/consumer.go
+COPY src/internal/transport/kafka/rating ./internal/transport/kafka/rating
+
 COPY src/pkg/api/proto/rating ./pkg/api/proto/rating
 COPY src/pkg/cache ./pkg/cache
 COPY src/pkg/logger ./pkg/logger

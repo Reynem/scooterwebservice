@@ -11,6 +11,9 @@ import (
 	"scooterwebservice/internal/services/scooter"
 	"scooterwebservice/internal/services/scooter/config"
 	srv "scooterwebservice/internal/transport/grpc/scooter"
+	"scooterwebservice/internal/transport/kafka"
+	"scooterwebservice/internal/transport/kafka/events"
+	cons "scooterwebservice/internal/transport/kafka/scooter"
 	"scooterwebservice/pkg/database"
 	"scooterwebservice/pkg/logger"
 	"strconv"
@@ -59,8 +62,22 @@ func main() {
 		}
 	}()
 
+	tripConsumerHandler := cons.NewTripEventConsumer(svc)
+
+	consumer := kafka.NewConsumer[events.TripEvent](
+		cfg.KafkaConfig.Brokers,
+		cfg.KafkaConfig.GroupID,
+		cfg.KafkaConfig.Topics.TripEvents,
+		tripConsumerHandler,
+	)
+
 	go func() {
 		defer wg.Done()
+		lg.Info(ctx, "Starting Kafka consumer on topic "+cfg.KafkaConfig.Topics.TripEvents)
+
+		if err := consumer.Run(ctx); err != nil {
+			lg.Error(ctx, "Kafka consumer failed unexpectedly", logger.StringField("err", err.Error()))
+		}
 	}()
 
 	// Graceful shutdown
@@ -72,6 +89,9 @@ func main() {
 
 	lg.Info(ctx, "Stopping server")
 	srv.Stop()
+
+	lg.Info(ctx, "Stopping Kafka consumer by cancelling context")
+	cancel()
 
 	lg.Info(ctx, "Closing database")
 	db.Close()

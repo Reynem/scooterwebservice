@@ -11,6 +11,12 @@ type TripEventConsumer struct {
 	scooterService *scooter.ScooterService
 }
 
+func NewTripEventConsumer(svc *scooter.ScooterService) *TripEventConsumer {
+	return &TripEventConsumer{
+		scooterService: svc,
+	}
+}
+
 func (c *TripEventConsumer) Handle(ctx context.Context, event events.TripEvent) error {
 	switch event.Type {
 
@@ -43,6 +49,14 @@ func (c *TripEventConsumer) Handle(ctx context.Context, event events.TripEvent) 
 			event.Latitude,
 			event.Longitude,
 		)
+
+	case events.EventTripCanceled:
+		return c.scooterService.UpdateScooterStatus(
+			ctx,
+			event.ScooterID,
+			models.StatusAvailable,
+		)
+
 	}
 
 	return nil

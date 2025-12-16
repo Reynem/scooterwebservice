@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"scooterwebservice/internal/transport/kafka/config"
 	"scooterwebservice/pkg/database"
 
 	"github.com/ilyakaznacheev/cleanenv"
@@ -13,6 +14,7 @@ type ScooterConfig struct {
 	LogLevel string `env:"LOG_LEVEL" env-default:"info"`
 
 	PostgresConfig database.Config
+	KafkaConfig    config.KafkaConfig
 }
 
 func ParseConfig(path string) (*ScooterConfig, error) {

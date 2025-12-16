@@ -11,6 +11,8 @@ import (
 	"scooterwebservice/internal/services/rating"
 	"scooterwebservice/internal/services/rating/config"
 	srv "scooterwebservice/internal/transport/grpc/rating"
+	"scooterwebservice/internal/transport/kafka"
+	cons "scooterwebservice/internal/transport/kafka/rating"
 	"scooterwebservice/pkg/cache"
 	"scooterwebservice/pkg/database"
 	"scooterwebservice/pkg/logger"
@@ -68,8 +70,20 @@ func main() {
 		}
 	}()
 
+	consumer := kafka.NewConsumer(
+		cfg.KafkaConfig.Brokers,
+		cfg.KafkaConfig.GroupID,
+		cfg.KafkaConfig.Topics.RatingEvents,
+		cons.NewRateEventConsumer(svc),
+	)
+
 	go func() {
 		defer wg.Done()
+		lg.Info(ctx, "Starting Kafka consumer on topic "+cfg.KafkaConfig.Topics.RatingEvents)
+
+		if err := consumer.Run(ctx); err != nil {
+			lg.Fatal(ctx, "Kafka consumer error", logger.StringField("err", err.Error()))
+		}
 	}()
 
 	// Graceful shutdown
@@ -81,6 +95,9 @@ func main() {
 
 	lg.Info(ctx, "Stopping server")
 	srv.Stop()
+
+	lg.Info(ctx, "Stopping Kafka consumer by cancelling context")
+	cancel()
 
 	lg.Info(ctx, "Closing database")
 	caching.Close()

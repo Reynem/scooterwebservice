@@ -5,6 +5,8 @@ import (
 	"scooterwebservice/pkg/cache"
 	"scooterwebservice/pkg/database"
 
+	"scooterwebservice/internal/transport/kafka/config"
+
 	"github.com/ilyakaznacheev/cleanenv"
 )
 
@@ -15,6 +17,7 @@ type RatingConfig struct {
 
 	PostgresConfig database.Config
 	RedisConfig    cache.RedisConfig
+	KafkaConfig    config.KafkaConfig
 }
 
 func ParseConfig(path string) (*RatingConfig, error) {
