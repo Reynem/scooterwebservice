@@ -2,7 +2,6 @@ package geomap
 
 import (
 	"context"
-	"fmt"
 	"scooterwebservice/internal/services/geomap/models"
 	"scooterwebservice/pkg/cache"
 	"time"
@@ -36,16 +35,17 @@ func NewGeoMapService(scooter models.ScooterClient, rating models.RatingClient, 
 func (s *GeoMapService) initCache(ctx context.Context) error {
 	scooters, err := s.scooter.GetAllAvailableScooters(ctx)
 	if err != nil {
-		return fmt.Errorf("get scooters: %w", err)
+		return err
 	}
 
 	for _, sc := range scooters {
 		rating, err := s.rating.GetScooterRating(ctx, sc.ID)
 		if err != nil {
-			return fmt.Errorf("get rating: %w", err)
+			return err
 		}
 
 		sc.Rating = rating
+		sc.Status = models.StatusAvailable
 		sc.UpdatedAt = time.Now()
 
 		if err := s.saveScooter(ctx, sc); err != nil {
@@ -56,33 +56,36 @@ func (s *GeoMapService) initCache(ctx context.Context) error {
 	return nil
 }
 
-func (s *GeoMapService) UpdateStatusEvent(ctx context.Context, scooterID string, status string) error {
-	key := scooterCachePrefix + scooterID
+func (s *GeoMapService) HandleTripEvent(ctx context.Context, e models.TripEvent) error {
 
-	var sc models.ScooterInfo
-	if err := s.cache.GetJSON(ctx, key, &sc); err != nil {
-		return err
+	switch e.Type {
+	case models.TripReserved, models.TripStarted:
+		return s.removeScooter(ctx, e.ScooterID)
+
+	case models.TripFinished, models.TripCanceled:
+		return s.addScooterFromService(ctx, e.ScooterID)
 	}
 
-	sc.Status = status
-	sc.UpdatedAt = time.Now()
-
-	return s.saveScooter(ctx, sc)
+	return nil
 }
 
-func (s *GeoMapService) UpdateLocationEvent(ctx context.Context, scooterID string, lat, lon float64) error {
-	key := scooterCachePrefix + scooterID
-
-	var sc models.ScooterInfo
-	if err := s.cache.GetJSON(ctx, key, &sc); err != nil {
+func (s *GeoMapService) HandleRatingEvent(ctx context.Context, e models.RatingEvent) error {
+	rating, err := s.rating.GetScooterRating(ctx, e.ScooterID)
+	if err != nil {
 		return err
 	}
 
-	sc.Latitude = lat
-	sc.Longitude = lon
+	key := scooterCachePrefix + e.ScooterID
+
+	var sc models.ScooterInfo
+	if err := s.cache.GetJSON(ctx, key, &sc); err != nil {
+		return nil
+	}
+
+	sc.Rating = rating
 	sc.UpdatedAt = time.Now()
 
-	return s.saveScooter(ctx, sc)
+	return s.cache.SetJSON(ctx, key, sc, s.cache.Config.TTL)
 }
 
 func (s *GeoMapService) GetAllAvailableInRadius(ctx context.Context, lat, lon, radius float64) ([]models.ScooterInfo, error) {
@@ -122,4 +125,27 @@ func (s *GeoMapService) saveScooter(ctx context.Context, sc models.ScooterInfo) 
 	}
 
 	return s.cache.SetJSON(ctx, key, sc, s.cache.Config.TTL)
+}
+
+func (s *GeoMapService) removeScooter(ctx context.Context, scooterID string) error {
+	_ = s.cache.GeoRemove(ctx, geoKey, scooterID)
+	_ = s.cache.Delete(ctx, scooterCachePrefix+scooterID)
+	return nil
+}
+
+func (s *GeoMapService) addScooterFromService(ctx context.Context, scooterID string) error {
+	sc, err := s.scooter.GetScooter(ctx, scooterID)
+	if err != nil {
+		return err
+	}
+
+	rating, err := s.rating.GetScooterRating(ctx, scooterID)
+	if err != nil {
+		return err
+	}
+
+	sc.Rating = rating
+	sc.UpdatedAt = time.Now()
+
+	return s.saveScooter(ctx, sc)
 }

@@ -5,6 +5,25 @@ import (
 	"time"
 )
 
+type TripEventType string
+
+const (
+	TripReserved TripEventType = "trip.reserved"
+	TripStarted  TripEventType = "trip.started"
+	TripFinished TripEventType = "trip.finished"
+	TripCanceled TripEventType = "trip.canceled"
+)
+
+type TripEvent struct {
+	Type       TripEventType
+	ScooterID  string
+	OccurredAt time.Time
+}
+
+type RatingEvent struct {
+	ScooterID string
+}
+
 const (
 	StatusUnknown   = "unknown"
 	StatusAvailable = "available"
@@ -14,6 +33,7 @@ const (
 
 type ScooterClient interface {
 	GetAllAvailableScooters(ctx context.Context) ([]ScooterInfo, error)
+	GetScooter(ctx context.Context, scooterID string) (ScooterInfo, error)
 }
 
 type RatingClient interface {
