@@ -3,11 +3,11 @@ package rental
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net"
 	"scooterwebservice/internal/services/rental"
 	"scooterwebservice/internal/services/rental/models"
 	pb "scooterwebservice/pkg/api/proto/rental"
+	"strconv"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -33,19 +33,14 @@ func NewRentalServer(service *rental.RentalService, address string, port int) *R
 }
 
 func (s *RentalServer) Run() error {
-	addr := fmt.Sprintf("%s:%d", s.address, s.port)
-	lis, err := net.Listen("tcp", addr)
+	lis, err := net.Listen("tcp", s.address+":"+strconv.Itoa(s.port))
 	if err != nil {
-		return fmt.Errorf("failed to listen on %s: %w", addr, err)
+		return err
 	}
 
 	pb.RegisterRentalServiceServer(s.grpcServer, s)
 
-	fmt.Printf("gRPC Rental Server listening on %s\n", addr)
-	if err := s.grpcServer.Serve(lis); err != nil {
-		return fmt.Errorf("gRPC server failed to serve: %w", err)
-	}
-	return nil
+	return s.grpcServer.Serve(lis)
 }
 
 func (s *RentalServer) Stop() {

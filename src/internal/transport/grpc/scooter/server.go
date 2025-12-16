@@ -38,7 +38,7 @@ func NewServer(service *scooter.ScooterService, address string, port int) *Scoot
 }
 
 func (s *ScooterServer) Run() error {
-	lis, err := net.Listen("tcp", ":"+strconv.Itoa(s.port))
+	lis, err := net.Listen("tcp", s.address+":"+strconv.Itoa(s.port))
 	if err != nil {
 		return err
 	}

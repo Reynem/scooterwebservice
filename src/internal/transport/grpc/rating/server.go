@@ -29,7 +29,7 @@ func NewServer(service *rating.RatingService, address string, port int) *RatingS
 }
 
 func (s *RatingServer) Run() error {
-	lis, err := net.Listen("tcp", ":"+strconv.Itoa(s.port))
+	lis, err := net.Listen("tcp", s.address+":"+strconv.Itoa(s.port))
 	if err != nil {
 		return err
 	}
