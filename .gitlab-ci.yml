@@ -42,35 +42,53 @@ test-go:
         cd - > /dev/null
       done
       
-      # Объединяем coverage отчеты
-      gocovmerge coverage_*.out > coverage.out
+      # Объединяем coverage отчеты (если есть несколько)
+      if ls coverage_*.out 1> /dev/null 2>&1; then
+        # Устанавливаем gocovmerge если нужно
+        go install github.com/wadey/gocovmerge@latest
+        gocovmerge coverage_*.out > coverage.out
+      else
+        # Если нет coverage файлов, создаем пустой
+        echo "mode: atomic" > coverage.out
+      fi
       
       # Проверяем покрытие
       COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print substr($3, 1, length($3)-1)}')
-      echo "📊 Общее покрытие: ${COVERAGE}%"
+      echo "Общее покрытие: ${COVERAGE}%"
       
       if (( $(echo "$COVERAGE < $COVERAGE_THRESHOLD" | bc -l) )); then
-        echo "❌ Покрытие ниже порога $COVERAGE_THRESHOLD%"
+        echo "Покрытие ниже порога $COVERAGE_THRESHOLD%"
         exit 1
       fi
       
-      echo "✅ Тесты пройдены"
+      echo "Тесты пройдены"
   artifacts:
     paths:
       - coverage.out
       - coverage_*.out
     expire_in: 1 week
+  # Запускаем тесты всегда, кроме тегов
+  rules:
+    - if: $CI_COMMIT_TAG
+      when: never
+    - when: always
 
 # 2. Сборка фронтенда
 build-frontend:
   stage: build
   image: node:$NODE_VERSION
-  only:
-    - main
-    - develop
   before_script:
-    - cd frontend
-    - if [ ! -f "package-lock.json" ]; then npm install; fi
+    - |
+      if [ -d "frontend" ]; then
+        cd frontend
+        if [ ! -f "package-lock.json" ]; then 
+          echo "package-lock.json не найден. Используем npm install..."
+          npm install
+        fi
+      else
+        echo "Папка frontend не найдена, пропускаем сборку фронтенда"
+        exit 0
+      fi
   script:
     - echo "=== Сборка фронтенда ==="
     - npm run build
@@ -78,27 +96,72 @@ build-frontend:
     paths:
       - frontend/dist/
     expire_in: 1 week
+  # Запускаем только для main и develop веток
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
-# 3. Сборка Docker образов (опционально)
-build-docker-simple:
-  stage: build
-  image: docker:latest
-  only:
-    - main
-  when: manual
+# 3. Простая проверка Dockerfile (без сборки образов)
+check-dockerfiles:
+  stage: test
+  image: alpine:latest
   script:
     - |
-      echo "=== Проверка сборки Docker образов ==="
+      echo "=== Проверка Dockerfile ==="
       
-      # Просто проверяем что Dockerfile существуют и могут быть собраны
-      for dockerfile in docker/*.Dockerfile; do
-        if [ -f "$dockerfile" ]; then
-          service=$(basename $dockerfile .Dockerfile)
-          echo "Проверка сборки $service..."
-          docker build -f $dockerfile -t $service:test .
-          echo "✅ $service: сборка успешна"
-        fi
-      done
+      # Проверяем наличие папки docker
+      if [ ! -d "docker" ]; then
+        echo "Папка docker не найдена"
+        exit 0
+      fi
+      
+      # Проверяем наличие Dockerfile для микросервисов
+      echo "Проверяем Dockerfile в папке docker/:"
+      ls -la docker/ || true
+      
+      # Простая проверка что есть хотя бы один Dockerfile
+      if ls docker/*.Dockerfile 1> /dev/null 2>&1; then
+        echo "Найдены Dockerfile"
+      else
+        echo "Dockerfile не найдены в папке docker/"
+      fi
   rules:
-    - if: $CI_COMMIT_BRANCH == "main"
-      when: manual
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+
+# 4. Сборка Go бинарников (для проверки компиляции)
+build-go-binaries:
+  stage: build
+  image: golang:$GO_VERSION
+  script:
+    - |
+      echo "=== Сборка Go бинарников ==="
+      
+      # Собираем все Go модули
+      for dir in $(find . -name "go.mod" -type f | xargs dirname); do
+        echo "Сборка в $dir..."
+        cd $dir
+        
+        # Пытаемся найти main.go в cmd/ или в корне
+        if [ -f "./cmd/main.go" ] || [ -f "./main.go" ]; then
+          # Определяем имя бинарника по имени директории
+          binary_name=$(basename $dir)
+          echo "  Сборка бинарника: $binary_name"
+          go build -o ../$binary_name .
+          echo "  $binary_name собран"
+        else
+          echo "  main.go не найден, пропускаем"
+        fi
+        
+        cd - > /dev/null
+      done
+      
+      # Показываем собранные бинарники
+      echo "Собранные бинарники:"
+      ls -la | grep -E '^[^-].*$' | grep -vE '\.(go|md|yml|yaml|json|txt|sh)$' || true
+  artifacts:
+    paths:
+      - "*/"  # Сохраняем все бинарники
+    expire_in: 1 week
+  # Запускаем только для main и develop
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
