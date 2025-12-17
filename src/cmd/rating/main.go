@@ -55,7 +55,7 @@ func main() {
 
 	svc := rating.NewRatingService(caching)
 
-	srv := srv.NewServer(svc, cfg.Address, cfg.Port)
+	srv := srv.NewServer(svc, cfg.Address, cfg.Port, &lg)
 
 	wg := sync.WaitGroup{}
 	wg.Add(2)
