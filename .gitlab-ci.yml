@@ -34,7 +34,7 @@ test-go:
       EXIT_CODE=0
       
       # Перебираем сервисы в internal/service
-      for dir in internal/service/*; do
+      for dir in internal/services/*; do
         if [ -d "$dir" ]; then
           SERVICE=$(basename "$dir")
           echo "------------------------------------------"
