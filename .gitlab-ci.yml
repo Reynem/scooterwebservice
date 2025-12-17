@@ -1,8 +1,163 @@
 stages:
   - test
+  - build
 
-simple-test:
+variables:
+  GO_VERSION: "1.21"  # Если не получится, можно поменять версию
+  NODE_VERSION: "18"
+  COVERAGE_THRESHOLD: "30"  # Порог покрытия тестами в процентах
+
+# Кэширование для ускорения сборок
+cache:
+  paths:
+    - go/pkg/mod
+    - node_modules/
+    - frontend/scooterwebservice/
+    - .yarn-cache/
+  key: ${CI_COMMIT_REF_SLUG}
+
+services:
+  - docker:dind  # Docker-in-Docker для сборки образов
+
+test-go:
   stage: test
+  image: golang:$GO_VERSION
+  variables:
+    # POSTGRES_HOST: postgres
+    POSTGRES_PORT: 5432
+    POSTGRES_USER: ${POSTGRES_USER}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    POSTGRES_DB: ${POSTGRES_DB}
+    GO111MODULE: "on"
+  services:
+    - postgres:15
+  before_script:
+    # Установка зависимостей для работы с покрытием
+    - go install golang.org/x/tools/cmd/cover@latest
+    - go install github.com/mattn/goveralls@latest
+    # Ожидание готовности PostgreSQL
+    - apt-get update && apt-get install -y postgresql-client
+    - until pg_isready -h postgres -p 5432; do sleep 1; done
   script:
-    - echo "Проверка минимального пайплайна"
-    - uname -a
+    - |
+      echo "Запуск тестов"
+      
+      # Функция для проверки покрытия тестами
+      check_coverage() {
+        local service=$1
+        local service_path=$2
+        
+        echo "Тестирование $service..."
+        cd $service_path
+        
+        # Запускаем тесты с измерением покрытия
+        if ! go test -coverprofile=coverage.out -covermode=atomic ./...; then
+          echo "Тесты в $service завершились с ошибкой"
+          exit 1
+        fi
+        
+        # Извлекаем процент покрытия
+        COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print substr($3, 1, length($3)-1)}')
+        
+        echo "Покрытие тестами в $service: $COVERAGE%"
+        
+        # Проверяем порог покрытия
+        if [[ "$service" != "api-gateway" && $(echo "$COVERAGE < $COVERAGE_THRESHOLD" | bc -l) -eq 1 ]]; then
+          echo "Покрытие тестами в $service составляет $COVERAGE%, что ниже порога $COVERAGE_THRESHOLD%"
+          exit 1
+        fi
+        
+        # Генерируем HTML отчет о покрытии (артефакт)
+        go tool cover -html=coverage.out -o coverage.html
+        
+        cd ..
+      }
+      
+      # Тестируем каждый микросервис
+      for dir in src/*/; do
+        service=$(basename $dir)
+        if [[ -f "$dir/go.mod" ]]; then
+          check_coverage $service $dir
+        fi
+      done
+      
+      echo "Все тесты пройдены и покрытие соответствует требованиям!"
+  artifacts:
+    paths:
+      - src/*/coverage.out
+      - src/*/coverage.html
+    reports:
+      coverage_report:
+        coverage_format: cobertura
+        path: src/*/coverage.out
+    expire_in: 1 week
+  coverage: '/coverage: (\d+\.\d+%)/'
+
+# Шаг 2: Сборка фронтенда
+build-frontend:
+  stage: build
+  image: node:$NODE_VERSION
+  only:
+    - main
+    - develop
+    - merge_requests
+  before_script:
+    - cd frontend
+    - npm ci --cache .npm --prefer-offline
+  script:
+    - echo "Сборка фронтенда"
+    - npm run build
+  artifacts:
+    paths:
+      - frontend/dist/
+    expire_in: 1 week
+
+# Шаг 3: Сборка Docker образов для микросервисов
+build-docker:
+  stage: build
+  image: docker:latest
+  only:
+    - main
+    - develop
+    - tags
+  variables:
+    DOCKER_BUILDKIT: "1"
+  before_script:
+    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+  script:
+    - |
+      echo "Сборка Docker образов"
+      
+      # Сборка каждого микросервиса
+      for service_dir in src/*/; do
+        service=$(basename $service_dir)
+        
+        if [[ -f "docker/$service.Dockerfile" ]]; then
+          echo "Сборка образа для $service..."
+          
+          # Сборка образа
+          docker build \
+            -f docker/$service.Dockerfile \
+            -t $CI_REGISTRY_IMAGE/$service:$CI_COMMIT_SHORT_SHA \
+            -t $CI_REGISTRY_IMAGE/$service:latest \
+            .
+          
+          # Пуш в registry
+          docker push $CI_REGISTRY_IMAGE/$service:$CI_COMMIT_SHORT_SHA
+          docker push $CI_REGISTRY_IMAGE/$service:latest
+          
+          echo "Образ для $service собран и загружен"
+        fi
+      done
+      
+      # Сборка API Gateway (хз надо ли)
+      if [[ -f "docker/gateway.Dockerfile" ]]; then
+        echo "Сборка образа для api-gateway..."
+        docker build \
+          -f docker/gateway.Dockerfile \
+          -t $CI_REGISTRY_IMAGE/api-gateway:$CI_COMMIT_SHORT_SHA \
+          -t $CI_REGISTRY_IMAGE/api-gateway:latest \
+          .
+        docker push $CI_REGISTRY_IMAGE/api-gateway:$CI_COMMIT_SHORT_SHA
+        docker push $CI_REGISTRY_IMAGE/api-gateway:latest
+      fi
