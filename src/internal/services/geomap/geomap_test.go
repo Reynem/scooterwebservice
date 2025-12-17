@@ -173,3 +173,35 @@ func TestGeoMapService_GetAllAvailableInRadius(t *testing.T) {
 		})
 	}
 }
+
+func TestGeoMapService_HandleTripEvent(t *testing.T) {
+	ctx := context.Background()
+	mockScooter := new(MockScooterClient)
+	mockRating := new(MockRatingClient)
+	mockCache := new(MockCache)
+	service, _ := geomap.NewGeoMapService(ctx, mockScooter, mockRating, mockCache, 5*time.Second, true)
+
+	t.Run("remove on reservation", func(t *testing.T) {
+		event := models.TripEvent{Type: models.TripReserved, ScooterID: "s1"}
+
+		mockCache.On("GeoRemove", ctx, "scooters_geo", "s1").Return(nil)
+		mockCache.On("Delete", ctx, "scooter_info:s1").Return(nil)
+
+		err := service.HandleTripEvent(ctx, event)
+		assert.NoError(t, err)
+	})
+
+	t.Run("add back on finish", func(t *testing.T) {
+		event := models.TripEvent{Type: models.TripFinished, ScooterID: "s1"}
+		scInfo := models.ScooterInfo{ID: "s1", Latitude: 55, Longitude: 37, Status: models.StatusAvailable}
+
+		mockScooter.On("GetScooter", ctx, "s1").Return(scInfo, nil)
+		mockRating.On("GetScooterRating", ctx, "s1").Return(models.ScooterRating{TotalRatings: 1}, nil)
+
+		mockCache.On("GeoAdd", ctx, "scooters_geo", 37.0, 55.0, "s1").Return(nil)
+		mockCache.On("SetJSON", ctx, "scooter_info:s1", mock.Anything, 5*time.Second).Return(nil)
+
+		err := service.HandleTripEvent(ctx, event)
+		assert.NoError(t, err)
+	})
+}
