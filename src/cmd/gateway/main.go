@@ -44,13 +44,22 @@ func main() {
 		lg.Fatal(ctx, "failed to connect to GeoMap service", logger.StringField("err", err.Error()))
 	}
 
+	rentalAddr := fmt.Sprintf("%s:%d", cfg.RentalServiceHost, cfg.RentalServicePort)
+	rentalConn, err := grpc.NewClient(rentalAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		lg.Fatal(ctx, "failed to connect to Rental service", logger.StringField("err", err.Error()))
+	}
+
+	defer rentalConn.Close()
 	defer geoMapConn.Close()
 
 	geoMapGateway := clients.NewGeoMapGateway(geoMapConn)
+	rentalGateway := clients.NewRentalGateway(rentalConn)
 
-	svc := gateway.NewGeoMapService(geoMapGateway)
+	geo := gateway.NewGeoMapService(geoMapGateway)
+	rental := gateway.NewRentalService(rentalGateway)
 
-	srv := server.NewGatewayServer(cfg, svc)
+	srv := server.NewGatewayServer(cfg, geo, rental)
 
 	wg := sync.WaitGroup{}
 	wg.Add(1)

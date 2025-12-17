@@ -9,6 +9,12 @@ type GeoMapGateway interface {
 }
 
 type RentalGateway interface {
+	Reserve(ctx context.Context, userID, scooterID string) (*ReserveResponse, error)
+	CancelReserve(ctx context.Context, tripID, userID string) error
+	Start(ctx context.Context, tripID, userID string, lat, lon float64) (*Trip, error)
+	End(ctx context.Context, tripID, userID string, lat, lon float64) (*Trip, error)
+	GetActive(ctx context.Context, userID string) (*Trip, error)
+	GetHistory(ctx context.Context, userID string, page int32, limit int32) ([]*Trip, int32, error)
 }
 
 type UserGateway interface {

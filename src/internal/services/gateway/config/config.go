@@ -20,6 +20,12 @@ type GatewayConfig struct {
 
 	RentalServiceHost string `env:"RENTAL_HOST" env-default:"localhost"`
 	RentalServicePort int    `env:"RENTAL_PORT" env-default:"50054"`
+
+	RentalReservePath string `env:"RENTAL_RESERVE_PATH" env-default:"/rental/reserve"`
+	RentalStartPath   string `env:"RENTAL_START_PATH" env-default:"/rental/start"`
+	RentalEndPath     string `env:"RENTAL_END_PATH" env-default:"/rental/end"`
+	RentalActivePath  string `env:"RENTAL_ACTIVE_PATH" env-default:"/rental/active"`
+	RentalHistoryPath string `env:"RENTAL_HISTORY_PATH" env-default:"/rental/history"`
 }
 
 func ParseConfig(path string) (*GatewayConfig, error) {

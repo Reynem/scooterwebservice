@@ -12,18 +12,20 @@ import (
 )
 
 type GatewayServer struct {
-	srv     *http.Server
-	mux     *http.ServeMux
-	service *gateway.GeoMapService
-	cfg     *config.GatewayConfig
+	srv    *http.Server
+	mux    *http.ServeMux
+	geomap *gateway.GeoMapService
+	rental *gateway.RentalService
+	cfg    *config.GatewayConfig
 }
 
-func NewGatewayServer(cfg *config.GatewayConfig, service *gateway.GeoMapService) *GatewayServer {
+func NewGatewayServer(cfg *config.GatewayConfig, geomap *gateway.GeoMapService, rental *gateway.RentalService) *GatewayServer {
 	mux := http.NewServeMux()
 	server := &GatewayServer{
-		mux:     mux,
-		service: service,
-		cfg:     cfg,
+		mux:    mux,
+		geomap: geomap,
+		rental: rental,
+		cfg:    cfg,
 	}
 
 	server.registerRoutes()
@@ -38,6 +40,12 @@ func NewGatewayServer(cfg *config.GatewayConfig, service *gateway.GeoMapService)
 
 func (s *GatewayServer) registerRoutes() {
 	s.mux.HandleFunc(s.cfg.GeoMapServicePath, s.handleGetScootersInRadius)
+
+	s.mux.HandleFunc(s.cfg.RentalReservePath, s.handleReserve)
+	s.mux.HandleFunc(s.cfg.RentalStartPath, s.handleStartTrip)
+	s.mux.HandleFunc(s.cfg.RentalEndPath, s.handleEndTrip)
+	s.mux.HandleFunc(s.cfg.RentalActivePath, s.handleGetActiveTrip)
+	s.mux.HandleFunc(s.cfg.RentalHistoryPath, s.handleGetHistory)
 }
 
 func (s *GatewayServer) Start() error {
@@ -92,13 +100,154 @@ func (s *GatewayServer) handleGetScootersInRadius(w http.ResponseWriter, r *http
 		return
 	}
 
-	scooters, err := s.service.GetScootersInRadius(r.Context(), lat, lon, rad)
+	scooters, err := s.geomap.GetScootersInRadius(r.Context(), lat, lon, rad)
 	if err != nil {
 		http.Error(w, fmt.Sprintf("failed to get scooters: %v", err), http.StatusInternalServerError)
 		return
 	}
 
 	response := models.GeoMapResponse{Scooters: scooters}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(response)
+}
+
+func (s *GatewayServer) handleReserve(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req models.ReserveRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid JSON", http.StatusBadRequest)
+		return
+	}
+
+	response, err := s.rental.Reserve(r.Context(), req.UserID, req.ScooterID)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("reserve failed: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(response)
+}
+
+func (s *GatewayServer) handleGetActiveTrip(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	userID := r.URL.Query().Get("user_id")
+	if userID == "" {
+		http.Error(w, "user_id is required", http.StatusBadRequest)
+		return
+	}
+
+	trip, err := s.rental.GetActive(r.Context(), userID)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("get active trip failed: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	if trip == nil {
+		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(trip)
+}
+
+func (s *GatewayServer) handleStartTrip(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req models.StartTripRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		return
+	}
+
+	trip, err := s.rental.Start(r.Context(), req.TripID, req.UserID, req.Latitude, req.Longitude)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("failed to start trip: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(trip)
+}
+
+func (s *GatewayServer) handleEndTrip(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	var req models.EndTripRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		return
+	}
+
+	trip, err := s.rental.End(r.Context(), req.TripID, req.UserID, req.Latitude, req.Longitude)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("failed to end trip: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(trip)
+}
+
+func (s *GatewayServer) handleGetHistory(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	query := r.URL.Query()
+	userID := query.Get("user_id")
+	pageStr := query.Get("page")
+	limitStr := query.Get("limit")
+
+	if userID == "" {
+		http.Error(w, "user_id is required", http.StatusBadRequest)
+		return
+	}
+
+	page, err := strconv.ParseInt(pageStr, 10, 32)
+	if err != nil || page < 1 {
+		page = 1
+	}
+
+	limit, err := strconv.ParseInt(limitStr, 10, 32)
+	if err != nil || limit < 1 || limit > 50 {
+		limit = 10
+	}
+
+	trips, total, err := s.rental.GetHistory(
+		r.Context(),
+		userID,
+		int32(page),
+		int32(limit),
+	)
+	if err != nil {
+		http.Error(w, fmt.Sprintf("failed to get trip history: %v", err), http.StatusInternalServerError)
+		return
+	}
+
+	response := models.TripHistoryResponse{
+		Trips: trips,
+		Total: total,
+		Page:  int32(page),
+		Limit: int32(limit),
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
 }
