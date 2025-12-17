@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"scooterwebservice/internal/services/rating"
+	"scooterwebservice/internal/transport/grpc/interceptor"
 	pb "scooterwebservice/pkg/api/proto/rating"
 	"scooterwebservice/pkg/logger"
 	"strconv"
@@ -19,10 +20,14 @@ type RatingServer struct {
 	port       int
 }
 
-func NewServer(service *rating.RatingService, address string, port int) *RatingServer {
+func NewServer(service *rating.RatingService, address string, port int, lg *logger.Logger) *RatingServer {
+	gServer := grpc.NewServer(
+		grpc.UnaryInterceptor(interceptor.LoggingInterceptor(lg)),
+	)
+
 	return &RatingServer{
 		service:    service,
-		grpcServer: grpc.NewServer(),
+		grpcServer: gServer,
 		address:    address,
 		port:       port,
 	}

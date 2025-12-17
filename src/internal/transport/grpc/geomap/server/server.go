@@ -7,7 +7,9 @@ import (
 
 	"scooterwebservice/internal/services/geomap"
 	"scooterwebservice/internal/services/geomap/models"
+	"scooterwebservice/internal/transport/grpc/interceptor"
 	pb "scooterwebservice/pkg/api/proto/geomap"
+	"scooterwebservice/pkg/logger"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -22,10 +24,13 @@ type GeoMapServer struct {
 	port       int
 }
 
-func NewGeoMapServer(service *geomap.GeoMapService, address string, port int) *GeoMapServer {
+func NewGeoMapServer(service *geomap.GeoMapService, address string, port int, lg *logger.Logger) *GeoMapServer {
+	gServer := grpc.NewServer(
+		grpc.UnaryInterceptor(interceptor.LoggingInterceptor(lg)),
+	)
 	return &GeoMapServer{
 		service:    service,
-		grpcServer: grpc.NewServer(),
+		grpcServer: gServer,
 		address:    address,
 		port:       port,
 	}

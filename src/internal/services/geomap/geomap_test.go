@@ -68,7 +68,7 @@ func TestGeoMapService_HandleRatingEvent(t *testing.T) {
 	mockScooter := new(MockScooterClient)
 	mockRating := new(MockRatingClient)
 	mockCache := new(MockCache)
-	service, err := geomap.NewGeoMapService(mockScooter, mockRating, mockCache, 5*time.Second, true)
+	service, err := geomap.NewGeoMapService(context.Background(), mockScooter, mockRating, mockCache, 5*time.Second, true)
 	require.NoError(t, err)
 
 	tests := []struct {
@@ -110,7 +110,7 @@ func TestGeoMapService_GetAllAvailableInRadius(t *testing.T) {
 	mockScooter := new(MockScooterClient)
 	mockRating := new(MockRatingClient)
 	mockCache := new(MockCache)
-	service, err := geomap.NewGeoMapService(mockScooter, mockRating, mockCache, 5*time.Second, true)
+	service, err := geomap.NewGeoMapService(context.Background(), mockScooter, mockRating, mockCache, 5*time.Second, true)
 	require.NoError(t, err)
 
 	tests := []struct {
