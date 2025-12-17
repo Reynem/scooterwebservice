@@ -5,9 +5,7 @@ stages:
   - build
 
 variables:
-  # Отключаем CGO для упрощения сборки (если нет зависимостей от C-библиотек)
   CGO_ENABLED: 0
-  # Указываем Go, где искать модули (так как go.mod лежит внутри src)
   GOPATH: "$CI_PROJECT_DIR/.go"
 
 # Кэширование скачанных библиотек Go для ускорения пайплайна
@@ -49,7 +47,7 @@ test_and_check_coverage:
           fi
 
           # 2. Извлечение процента покрытия
-          # grep и awk вытаскивают цифру (например, 45.5)
+          # grep и awk вытаскивают цифру
           COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
           echo "Coverage: $COVERAGE%"
 
@@ -60,7 +58,7 @@ test_and_check_coverage:
           fi
 
           # 4. Проверка порога 30%
-          # awk используется для сравнения дробных чисел (bash так не умеет)
+          # awk используется для сравнения дробных чисел
           IS_LOW=$(echo "$COVERAGE 30.0" | awk '{if ($1 < $2) print 1; else print 0}')
           
           if [ "$IS_LOW" -eq 1 ]; then
@@ -78,11 +76,11 @@ test_and_check_coverage:
         exit 1
       fi
 
-# --- ЭТАП СБОРКИ (Build) ---
+# --- ЭТАП СБОРКИ ---
 build_microservices:
   stage: build
   script:
-    - echo "🏗️ Building all microservices..."
+    - echo "Building all microservices..."
     - mkdir -p ../bin
     - |
       # Перебираем папки в cmd/ (там лежат точки входа main.go)
