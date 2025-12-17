@@ -4,7 +4,7 @@ stages:
 
 variables:
   GO_VERSION: "1.24.9"
-  NODE_VERSION: "18"
+  NODE_VERSION: "22"
   COVERAGE_THRESHOLD: "30"
   CGO_ENABLED: "0"
 
