@@ -18,4 +18,9 @@ type RentalGateway interface {
 }
 
 type UserGateway interface {
+	Register(ctx context.Context, nickname, login, password string) (*AuthResponse, error)
+	Login(ctx context.Context, login, password string) (*AuthResponse, error)
+	GetUser(ctx context.Context, userID string) (*User, error)
+	UpdateBalance(ctx context.Context, userID string, amount float64, reason string) (float64, error)
+	ValidateToken(ctx context.Context, token string) (string, bool, error)
 }

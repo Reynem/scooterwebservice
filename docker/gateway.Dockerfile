@@ -32,6 +32,8 @@ COPY src/internal/transport/grpc/interceptor ./internal/transport/grpc/intercept
 
 COPY src/pkg/api/proto/rental ./pkg/api/proto/rental
 
+COPY src/pkg/api/proto/user ./pkg/api/proto/user
+
 COPY src/pkg/api/proto/geomap ./pkg/api/proto/geomap
 
 COPY src/pkg/cache ./pkg/cache
@@ -49,6 +51,11 @@ RUN protoc -I . -I /usr/local/include \
     --go_out=. --go_opt=paths=source_relative \
     --go-grpc_out=. --go-grpc_opt=paths=source_relative \
     pkg/api/proto/rental/rental.proto
+
+RUN protoc -I . \
+    --go_out=. --go_opt=paths=source_relative \
+    --go-grpc_out=. --go-grpc_opt=paths=source_relative \
+    pkg/api/proto/user/userService.proto
 
 RUN CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build \
     -ldflags="-w -s" \

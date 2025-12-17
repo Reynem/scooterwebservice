@@ -138,3 +138,81 @@ func (s *RentalService) GetHistory(ctx context.Context, userID string, page, lim
 		logger.Int32Field("total_in_db", total))
 	return trips, total, nil
 }
+
+type UserService struct {
+	userGateway models.UserGateway
+}
+
+func NewUserService(ug models.UserGateway) *UserService {
+	return &UserService{userGateway: ug}
+}
+
+func (s *UserService) Register(ctx context.Context, nickname, login, password string) (*models.AuthResponse, error) {
+	lg := logger.LoggerFromContext(ctx)
+	lg.Info(ctx, "Registering new user", logger.StringField("nickname", nickname), logger.StringField("login", login))
+
+	resp, err := s.userGateway.Register(ctx, nickname, login, password)
+	if err != nil {
+		lg.Error(ctx, "Registration failed", logger.ErrorField(err))
+		return nil, err
+	}
+	return resp, nil
+}
+
+func (s *UserService) Login(ctx context.Context, login, password string) (*models.AuthResponse, error) {
+	lg := logger.LoggerFromContext(ctx)
+	lg.Info(ctx, "User login attempt", logger.StringField("login", login))
+
+	resp, err := s.userGateway.Login(ctx, login, password)
+	if err != nil {
+		lg.Error(ctx, "Login failed", logger.ErrorField(err))
+		return nil, err
+	}
+	return resp, nil
+}
+
+func (s *UserService) GetProfile(ctx context.Context, userID string) (*models.User, error) {
+	lg := logger.LoggerFromContext(ctx)
+	lg.Debug(ctx, "Fetching user profile", logger.StringField("user_id", userID))
+
+	user, err := s.userGateway.GetUser(ctx, userID)
+	if err != nil {
+		lg.Error(ctx, "Failed to get user profile", logger.ErrorField(err), logger.StringField("user_id", userID))
+		return nil, err
+	}
+	return user, nil
+}
+
+func (s *UserService) TopUpBalance(ctx context.Context, userID string, amount float64) (float64, error) {
+	lg := logger.LoggerFromContext(ctx)
+	lg.Info(ctx, "Updating user balance",
+		logger.StringField("user_id", userID),
+		logger.Float64Field("amount", amount),
+	)
+
+	newBalance, err := s.userGateway.UpdateBalance(ctx, userID, amount, "top_up")
+	if err != nil {
+		lg.Error(ctx, "Balance update failed", logger.ErrorField(err))
+		return 0, err
+	}
+	return newBalance, nil
+}
+
+func (s *UserService) ValidateToken(ctx context.Context, token string) (string, bool, error) {
+	lg := logger.LoggerFromContext(ctx)
+
+	lg.Debug(ctx, "Validating token via User service")
+
+	userID, valid, err := s.userGateway.ValidateToken(ctx, token)
+	if err != nil {
+		lg.Error(ctx, "gRPC call to ValidateToken failed", logger.ErrorField(err))
+		return "", false, err
+	}
+
+	if !valid {
+		lg.Info(ctx, "Token is invalid or expired")
+		return "", false, nil
+	}
+
+	return userID, true, nil
+}

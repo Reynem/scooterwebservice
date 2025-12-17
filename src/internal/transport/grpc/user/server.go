@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 
 	"google.golang.org/grpc"
@@ -26,22 +27,24 @@ type UserServer struct {
 
 func NewUserServer(service *svc.UserService, addr string, port int) *UserServer {
 	return &UserServer{
-		grpcServer: grpc.NewServer(),
-		service:    service,
-		address:    addr,
-		port:       port,
+		grpcServer: grpc.NewServer(
+			grpc.UnaryInterceptor(interceptor.JWTUnaryInterceptor(service.JwtManager)),
+		),
+		service: service,
+		address: addr,
+		port:    port,
 	}
 }
 
 func (s *UserServer) Run() error {
 	addr := fmt.Sprintf("%s:%d", s.address, s.port)
-
 	lis, err := net.Listen("tcp", addr)
 	if err != nil {
 		return fmt.Errorf("failed to listen on %s: %w", addr, err)
 	}
 
 	pb.RegisterUserServiceServer(s.grpcServer, s)
+	log.Printf("[INFO] User gRPC server starting on %s", addr)
 
 	return s.grpcServer.Serve(lis)
 }
@@ -55,7 +58,6 @@ func userIDFromContext(ctx context.Context) (string, error) {
 	if !ok || id == "" {
 		return "", status.Error(codes.Unauthenticated, "unauthorized")
 	}
-
 	return id, nil
 }
 
@@ -68,6 +70,7 @@ func (s *UserServer) Register(ctx context.Context, req *pb.RegisterRequest) (*pb
 		case errors.Is(err, models.ErrUserAlreadyExists):
 			return nil, status.Error(codes.AlreadyExists, "user already exists")
 		default:
+			log.Printf("[CRITICAL] Register error: %v", err)
 			return nil, status.Error(codes.Internal, "internal error")
 		}
 	}
@@ -78,11 +81,10 @@ func (s *UserServer) Login(ctx context.Context, req *pb.LoginRequest) (*pb.Login
 	result, err := s.service.Login(ctx, req.Login, req.Password)
 	if err != nil {
 		switch {
-		case errors.Is(err, models.ErrEmptyLogin), errors.Is(err, models.ErrEmptyPassword):
-			return nil, status.Error(codes.InvalidArgument, err.Error())
 		case errors.Is(err, models.ErrInvalidCredentials):
 			return nil, status.Error(codes.Unauthenticated, "invalid credentials")
 		default:
+			log.Printf("[CRITICAL] Login error: %v", err)
 			return nil, status.Error(codes.Internal, "internal error")
 		}
 	}
@@ -97,12 +99,11 @@ func (s *UserServer) GetUser(ctx context.Context, req *pb.GetUserRequest) (*pb.G
 
 	user, err := s.service.GetUserByID(ctx, userID)
 	if err != nil {
-		switch {
-		case errors.Is(err, models.ErrUserNotFound):
+		if errors.Is(err, models.ErrUserNotFound) {
 			return nil, status.Error(codes.NotFound, "user not found")
-		default:
-			return nil, status.Error(codes.Internal, "internal error")
 		}
+		log.Printf("[CRITICAL] GetUser error: %v", err)
+		return nil, status.Error(codes.Internal, "internal error")
 	}
 
 	return &pb.GetUserResponse{
@@ -122,16 +123,9 @@ func (s *UserServer) UpdateUser(ctx context.Context, req *pb.UpdateUserRequest) 
 
 	err = s.service.UpdateUserByID(ctx, userID, req.Nickname, req.Login, req.Password)
 	if err != nil {
-		switch {
-		case errors.Is(err, models.ErrNothingToUpdate):
-			return nil, status.Error(codes.InvalidArgument, "nothing to update")
-		case errors.Is(err, models.ErrLoginAlreadyTaken):
-			return nil, status.Error(codes.AlreadyExists, "login already taken")
-		default:
-			return nil, status.Error(codes.Internal, "internal error")
-		}
+		log.Printf("[CRITICAL] UpdateUser error: %v", err)
+		return nil, status.Error(codes.Internal, "internal error")
 	}
-
 	return &pb.UpdateUserResponse{Success: true}, nil
 }
 
@@ -143,49 +137,28 @@ func (s *UserServer) DeleteUser(ctx context.Context, req *pb.DeleteUserRequest) 
 
 	err = s.service.DeleteUserByID(ctx, userID, req.Confirmation)
 	if err != nil {
-		switch {
-		case errors.Is(err, models.ErrInvalidConfirmation):
-			return nil, status.Error(codes.InvalidArgument, "invalid confirmation")
-		default:
-			return nil, status.Error(codes.Internal, "internal error")
-		}
+		log.Printf("[CRITICAL] DeleteUser error: %v", err)
+		return nil, status.Error(codes.Internal, "internal error")
+	}
+	return &pb.DeleteUserResponse{Success: true}, nil
+}
+
+func (s *UserServer) UpdateBalance(ctx context.Context, req *pb.UpdateBalanceRequest) (*pb.UpdateBalanceResponse, error) {
+	newBalance, err := s.service.UpdateBalance(ctx, req.Id, float64(req.Amount))
+	if err != nil {
+
+		return nil, status.Error(codes.Internal, "internal error")
 	}
 
-	return &pb.DeleteUserResponse{Success: true}, nil
+	return &pb.UpdateBalanceResponse{Success: true, NewBalance: float32(newBalance)}, nil
 }
 
 func (s *UserServer) ValidateToken(ctx context.Context, req *pb.ValidateTokenRequest) (*pb.ValidateTokenResponse, error) {
 	userID, err := s.service.ValidateToken(ctx, req.JwtToken)
 	if err != nil {
-		return &pb.ValidateTokenResponse{Id: "", Valid: false}, status.Error(codes.Unauthenticated, "invalid token")
+		log.Printf("[CRITICAL] UpdateBalance error: %v", err)
+		return &pb.ValidateTokenResponse{Valid: false}, status.Error(codes.Unauthenticated, "invalid token")
 	}
 
 	return &pb.ValidateTokenResponse{Id: userID, Valid: true}, nil
-}
-
-func (s *UserServer) UpdateBalance(ctx context.Context,
-	req *pb.UpdateBalanceRequest) (*pb.UpdateBalanceResponse, error) {
-	if req.Id == "" {
-		return nil, status.Error(codes.InvalidArgument, "user id is empty")
-	}
-
-	newBalance, err := s.service.UpdateBalance(
-		ctx,
-		req.Id,
-		float64(req.Amount),
-	)
-
-	if err != nil {
-		switch {
-		case errors.Is(err, models.ErrUserNotFound):
-			return nil, status.Error(codes.NotFound, "user not found")
-		default:
-			return nil, status.Error(codes.Internal, "internal error")
-		}
-	}
-
-	return &pb.UpdateBalanceResponse{
-		Success:    true,
-		NewBalance: float32(newBalance),
-	}, nil
 }

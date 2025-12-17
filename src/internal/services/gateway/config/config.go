@@ -18,6 +18,10 @@ type GatewayConfig struct {
 	UserServiceHost string `env:"USER_HOST" env-default:"localhost"`
 	UserServicePort int    `env:"USER_PORT" env-default:"50053"`
 
+	UserRegisterPath string `env:"USER_REGISTER_PATH" env-default:"/user/register"`
+	UserLoginPath    string `env:"USER_LOGIN_PATH" env-default:"/user/login"`
+	UserProfilePath  string `env:"USER_PROFILE_PATH" env-default:"/user/profile"`
+
 	RentalServiceHost string `env:"RENTAL_HOST" env-default:"localhost"`
 	RentalServicePort int    `env:"RENTAL_PORT" env-default:"50054"`
 

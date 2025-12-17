@@ -106,21 +106,26 @@ func (r *UserRepository) Delete(ctx context.Context, id string) error {
 // Ищем пользователя по логину
 func (r *UserRepository) FindByLogin(ctx context.Context, login string) (*models.User, error) {
 	query := `
-		SELECT id, nickname, login, password_hash, balance, created_at, updated_at
-		FROM users WHERE login = $1
-	`
+        SELECT id, nickname, login, password_hash, balance, created_at, updated_at
+        FROM users WHERE login = $1
+    `
 
 	var user models.User
 	err := r.db.QueryRow(ctx, query, login).Scan(
-		&user.ID, &user.Nickname, &user.Login, &user.PasswordHash, &user.Balance, &user.CreatedAt, &user.UpdatedAt,
+		&user.ID,
+		&user.Nickname,
+		&user.Login,
+		&user.PasswordHash,
+		&user.Balance,
+		&user.CreatedAt,
+		&user.UpdatedAt,
 	)
 
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, ErrUserNotFound
-	}
-
 	if err != nil {
-		return nil, fmt.Errorf("failed to find user: %w", err)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, models.ErrUserNotFound
+		}
+		return nil, fmt.Errorf("failed to find user in db: %w", err)
 	}
 
 	return &user, nil

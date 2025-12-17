@@ -82,6 +82,19 @@ type ScooterRating struct {
 	Categories   []RatingCategory `json:"categories"`
 }
 
+type User struct {
+	ID       string  `json:"id"`
+	Nickname string  `json:"nickname"`
+	Login    string  `json:"login"`
+	Balance  float64 `json:"balance"`
+}
+
+type AuthResponse struct {
+	ID      string `json:"id"`
+	Token   string `json:"jwt_token"`
+	Success bool   `json:"success"`
+}
+
 type Scooter struct {
 	ID        string        `json:"id"`
 	Name      string        `json:"name"`

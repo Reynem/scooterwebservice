@@ -2,6 +2,7 @@ package jwt
 
 import (
 	"fmt"
+	"log"
 	"scooterwebservice/internal/services/user/models"
 	"time"
 
@@ -45,7 +46,10 @@ func (j *JWTManager) Verify(tokenStr string) (string, error) {
 	})
 
 	if err != nil {
+		log.Printf("[JWT DEBUG] Parse error: %v | Token length: %d | Key used: %s...",
+			err, len(tokenStr), j.secretKey[:3])
 		return "", err
+
 	}
 
 	if !token.Valid {

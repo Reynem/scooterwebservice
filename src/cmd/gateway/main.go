@@ -25,8 +25,6 @@ func main() {
 	envPath := flag.String("env", ".env", "path to env file")
 	flag.Parse()
 
-	log.Printf("env path: %s", *envPath)
-
 	cfg, err := config.ParseConfig(*envPath)
 	if err != nil {
 		log.Fatalf("Config error: %v", err)
@@ -41,25 +39,37 @@ func main() {
 	geoMapAddr := fmt.Sprintf("%s:%d", cfg.GeoMapServiceHost, cfg.GeoMapServicePort)
 	geoMapConn, err := grpc.NewClient(geoMapAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		lg.Fatal(ctx, "failed to connect to GeoMap service", logger.StringField("err", err.Error()))
+		lg.Fatal(ctx, "failed to connect to GeoMap service", logger.ErrorField(err))
 	}
+	lg.Info(ctx, "Connected to GeoMap Service", logger.StringField("addr", geoMapAddr))
 
 	rentalAddr := fmt.Sprintf("%s:%d", cfg.RentalServiceHost, cfg.RentalServicePort)
 	rentalConn, err := grpc.NewClient(rentalAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		lg.Fatal(ctx, "failed to connect to Rental service", logger.StringField("err", err.Error()))
+		lg.Fatal(ctx, "failed to connect to Rental service", logger.ErrorField(err))
 	}
+	lg.Info(ctx, "Connected to Rental Service", logger.StringField("addr", rentalAddr))
 
+	userAddr := fmt.Sprintf("%s:%d", cfg.UserServiceHost, cfg.UserServicePort)
+	userConn, err := grpc.NewClient(userAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		lg.Fatal(ctx, "failed to connect to User service", logger.ErrorField(err))
+	}
+	lg.Info(ctx, "Connected to User Service", logger.StringField("addr", userAddr))
+
+	defer userConn.Close()
 	defer rentalConn.Close()
 	defer geoMapConn.Close()
 
 	geoMapGateway := clients.NewGeoMapGateway(geoMapConn)
 	rentalGateway := clients.NewRentalGateway(rentalConn)
+	userGateway := clients.NewUserGateway(userConn)
 
 	geo := gateway.NewGeoMapService(geoMapGateway)
 	rental := gateway.NewRentalService(rentalGateway)
+	user := gateway.NewUserService(userGateway)
 
-	srv := server.NewGatewayServer(cfg, geo, rental, &lg)
+	srv := server.NewGatewayServer(cfg, geo, rental, user, &lg)
 
 	wg := sync.WaitGroup{}
 	wg.Add(1)
@@ -68,7 +78,7 @@ func main() {
 		defer wg.Done()
 		lg.Info(ctx, fmt.Sprintf("Starting Gateway HTTP server on %s:%d", cfg.Address, cfg.Port))
 		if err := srv.Start(); err != nil && err != http.ErrServerClosed {
-			lg.Fatal(ctx, "Server error", logger.StringField("err", err.Error()))
+			lg.Fatal(ctx, "Server error", logger.ErrorField(err))
 		}
 	}()
 
@@ -78,15 +88,8 @@ func main() {
 	<-stop
 
 	lg.Info(ctx, "Graceful shutdown in progress...")
-
-	lg.Info(ctx, "Stopping server")
 	srv.Stop(ctx)
-
-	lg.Info(ctx, "Stopping Kafka consumers by cancelling context")
 	cancel()
-
-	lg.Info(ctx, "Waiting for services to finish...")
 	wg.Wait()
 	lg.Info(ctx, "All services stopped gracefully")
-	lg.Info(ctx, "Server Stopped")
 }

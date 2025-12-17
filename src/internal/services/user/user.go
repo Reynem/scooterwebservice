@@ -14,14 +14,14 @@ import (
 
 type UserService struct {
 	repo           models.UserRepository
-	jwtManager     *jwt.JWTManager
+	JwtManager     *jwt.JWTManager
 	internalSecret string
 }
 
 func NewUserService(repo models.UserRepository, jwtManager *jwt.JWTManager, internalSecret string) *UserService {
 	return &UserService{
 		repo:           repo,
-		jwtManager:     jwtManager,
+		JwtManager:     jwtManager,
 		internalSecret: internalSecret,
 	}
 }
@@ -59,7 +59,7 @@ func (s *UserService) Register(ctx context.Context, login, password, nickname st
 		return nil, fmt.Errorf("create user: %w", err)
 	}
 
-	token, err := s.jwtManager.Generate(user)
+	token, err := s.JwtManager.Generate(user)
 	if err != nil {
 		return nil, fmt.Errorf("generate token: %w", err)
 	}
@@ -90,7 +90,7 @@ func (s *UserService) Login(ctx context.Context, login, password string) (*model
 		return nil, models.ErrInvalidCredentials
 	}
 
-	token, err := s.jwtManager.Generate(user)
+	token, err := s.JwtManager.Generate(user)
 	if err != nil {
 		return nil, fmt.Errorf("generate token: %w", err)
 	}
@@ -171,7 +171,7 @@ func (s *UserService) UpdateBalance(ctx context.Context, userID string, amount f
 }
 
 func (s *UserService) ValidateToken(ctx context.Context, token string) (string, error) {
-	userID, err := s.jwtManager.Verify(token)
+	userID, err := s.JwtManager.Verify(token)
 	if err != nil {
 		return "", err
 	}
