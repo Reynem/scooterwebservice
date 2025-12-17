@@ -6,39 +6,16 @@ import (
 	"net"
 	"scooterwebservice/internal/services/rental"
 	"scooterwebservice/internal/services/rental/models"
+	"scooterwebservice/internal/transport/grpc/interceptor"
 	pb "scooterwebservice/pkg/api/proto/rental"
 	"scooterwebservice/pkg/logger"
 	"strconv"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
-
-func LoggingInterceptor(lg *logger.Logger) grpc.UnaryServerInterceptor {
-	return func(
-		ctx context.Context,
-		req interface{},
-		info *grpc.UnaryServerInfo,
-		handler grpc.UnaryHandler,
-	) (interface{}, error) {
-
-		md, ok := metadata.FromIncomingContext(ctx)
-		reqID := "-"
-		if ok {
-			if ids := md.Get("x-request-id"); len(ids) > 0 {
-				reqID = ids[0]
-			}
-		}
-
-		ctx = logger.WithRequestID(ctx, reqID)
-		ctx = context.WithValue(ctx, logger.LoggerKey, lg)
-
-		return handler(ctx, req)
-	}
-}
 
 type RentalServer struct {
 	pb.UnimplementedRentalServiceServer
@@ -51,7 +28,7 @@ type RentalServer struct {
 
 func NewRentalServer(service *rental.RentalService, lg *logger.Logger, address string, port int) *RentalServer {
 	gServer := grpc.NewServer(
-		grpc.UnaryInterceptor(LoggingInterceptor(lg)),
+		grpc.UnaryInterceptor(interceptor.LoggingInterceptor(lg)),
 	)
 
 	return &RentalServer{

@@ -23,6 +23,8 @@ COPY src/internal/transport/kafka/events ./internal/transport/kafka/events
 COPY src/internal/transport/kafka/consumer.go ./internal/transport/kafka/consumer.go
 COPY src/internal/transport/kafka/scooter ./internal/transport/kafka/scooter
 
+COPY src/internal/transport/grpc/interceptor ./internal/transport/grpc/interceptor
+
 COPY src/pkg/api/proto/scooter ./pkg/api/proto/scooter
 COPY src/pkg/cache ./pkg/cache
 COPY src/pkg/logger ./pkg/logger

@@ -24,6 +24,8 @@ COPY src/internal/transport/kafka/payment ./internal/transport/kafka/payment
 COPY src/pkg/api/proto/user ./pkg/api/proto/user
 COPY src/internal/transport/grpc/payment/client ./internal/transport/grpc/payment/client
 
+COPY src/internal/transport/grpc/interceptor ./internal/transport/grpc/interceptor
+
 COPY src/pkg/cache ./pkg/cache
 COPY src/pkg/logger ./pkg/logger
 COPY src/pkg/database ./pkg/database

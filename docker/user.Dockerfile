@@ -18,6 +18,8 @@ COPY src/internal/services/user ./internal/services/user
 COPY src/internal/repositories/user ./internal/repositories/user
 COPY src/internal/transport/grpc/user ./internal/transport/grpc/user
 
+COPY src/internal/transport/grpc/interceptor ./internal/transport/grpc/interceptor
+
 COPY src/pkg/api/proto/user ./pkg/api/proto/user
 COPY src/pkg/cache ./pkg/cache
 COPY src/pkg/logger ./pkg/logger

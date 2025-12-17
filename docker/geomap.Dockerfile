@@ -17,6 +17,8 @@ COPY src/cmd/geomap ./cmd/geomap
 COPY src/internal/services/geomap ./internal/services/geomap
 COPY src/internal/transport/grpc/geomap ./internal/transport/grpc/geomap
 
+COPY src/internal/transport/grpc/interceptor ./internal/transport/grpc/interceptor
+
 COPY src/internal/transport/kafka/config ./internal/transport/kafka/config
 COPY src/internal/transport/kafka/events ./internal/transport/kafka/events
 COPY src/internal/transport/kafka/consumer.go ./internal/transport/kafka/consumer.go
