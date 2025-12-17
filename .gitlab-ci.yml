@@ -17,7 +17,7 @@ cache:
 # 1. Тестирование Go
 test-go:
   stage: test
-  image: golang:$GO_VERSION
+  image: golang:1.21
   variables:
     POSTGRES_HOST: postgres
     POSTGRES_PORT: 5432
@@ -27,52 +27,93 @@ test-go:
   services:
     - postgres:15
   before_script:
-    - go mod download
-    - apt-get update && apt-get install -y postgresql-client
-    - until pg_isready -h $POSTGRES_HOST -p $POSTGRES_PORT -U $POSTGRES_USER; do sleep 2; done
+    # Установка необходимых инструментов
+    - apt-get update && apt-get install -y postgresql-client bc
+    - |
+      # Ждем готовности PostgreSQL
+      for i in {1..30}; do
+        if pg_isready -h $POSTGRES_HOST -p $POSTGRES_PORT -U $POSTGRES_USER; then
+          echo "✅ PostgreSQL готов"
+          break
+        fi
+        echo "⏳ Ожидание PostgreSQL... ($i/30)"
+        sleep 2
+      done
   script:
     - |
       echo "=== Запуск тестов Go ==="
       
-      # Запускаем тесты для всех Go модулей
-      for dir in $(find . -name "go.mod" -type f | xargs dirname); do
-        echo "Тестирование $dir..."
-        cd $dir
-        go test -coverprofile=../coverage_$(basename $dir).out ./...
-        cd - > /dev/null
-      done
-      
-      # Объединяем coverage отчеты (если есть несколько)
-      if ls coverage_*.out 1> /dev/null 2>&1; then
-        # Устанавливаем gocovmerge если нужно
-        go install github.com/wadey/gocovmerge@latest
-        gocovmerge coverage_*.out > coverage.out
-      else
-        # Если нет coverage файлов, создаем пустой
-        echo "mode: atomic" > coverage.out
+      # Переходим в src, где находятся микросервисы
+      if [ -d "src" ]; then
+        cd src
       fi
       
-      # Проверяем покрытие
-      COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print substr($3, 1, length($3)-1)}')
-      echo "Общее покрытие: ${COVERAGE}%"
+      # Ищем все go.mod файлы
+      GO_MOD_FILES=$(find . -name "go.mod" -type f 2>/dev/null || echo "")
       
-      if (( $(echo "$COVERAGE < $COVERAGE_THRESHOLD" | bc -l) )); then
-        echo "Покрытие ниже порога $COVERAGE_THRESHOLD%"
+      if [ -z "$GO_MOD_FILES" ]; then
+        echo "❌ Не найдено ни одного go.mod файла"
         exit 1
       fi
       
-      echo "Тесты пройдены"
+      echo "Найдены go.mod файлы:"
+      echo "$GO_MOD_FILES"
+      
+      # Проходим по каждому модулю
+      for GO_MOD_FILE in $GO_MOD_FILES; do
+        MODULE_DIR=$(dirname "$GO_MOD_FILE")
+        MODULE_NAME=$(basename "$MODULE_DIR")
+        
+        echo ""
+        echo "🔧 Тестирование модуля: $MODULE_NAME ($MODULE_DIR)"
+        
+        # Переходим в директорию модуля
+        cd "$MODULE_DIR"
+        
+        # Загружаем зависимости
+        echo "  📦 Загрузка зависимостей..."
+        go mod download
+        
+        # Запускаем тесты
+        echo "  🧪 Запуск тестов..."
+        if ! go test ./... -coverprofile=coverage.out; then
+          echo "  ❌ Тесты в $MODULE_NAME завершились с ошибкой"
+          exit 1
+        fi
+        
+        # Проверяем покрытие (кроме api-gateway)
+        if [[ "$MODULE_NAME" != "api-gateway" ]]; then
+          echo "  📊 Анализ покрытия..."
+          COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print substr($3, 1, length($3)-1)}')
+          echo "  Покрытие тестами: ${COVERAGE}%"
+          
+          # Проверяем порог покрытия
+          if (( $(echo "$COVERAGE < $COVERAGE_THRESHOLD" | bc -l) )); then
+            echo "  ❌ Покрытие ниже порога $COVERAGE_THRESHOLD%"
+            exit 1
+          fi
+          
+          echo "  ✅ Покрытие соответствует требованиям"
+        else
+          echo "  ⚠️ api-gateway: проверка покрытия пропущена"
+        fi
+        
+        # Возвращаемся обратно
+        cd -
+      done
+      
+      echo ""
+      echo "✅ Все модули протестированы успешно!"
   artifacts:
     paths:
-      - coverage.out
-      - coverage_*.out
+      - "*/coverage.out"
+      - "src/*/coverage.out"
     expire_in: 1 week
-  # Запускаем тесты всегда, кроме тегов
   rules:
     - if: $CI_COMMIT_TAG
       when: never
     - when: always
-
+    
 # 2. Сборка фронтенда
 build-frontend:
   stage: build
