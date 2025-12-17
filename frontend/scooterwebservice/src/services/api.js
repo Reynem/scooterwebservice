@@ -3,7 +3,7 @@ import axios from 'axios';
 
 // Create an Axios instance with default config
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080', // Gateway base URL
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost', // Gateway base URL
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',

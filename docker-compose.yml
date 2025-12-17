@@ -189,8 +189,6 @@ services:
       user:
         condition: service_started
     restart: unless-stopped
-    ports:
-    - "8080:8080"
 
   # --- 5. Nginx Reverse Proxy ---
   nginx:
