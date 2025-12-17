@@ -1,7 +1,10 @@
 // authService.js - Service for user authentication
 import { apiService } from './api';
+import { ref } from 'vue';
 
 export const authService = {
+  authToken: ref(localStorage.getItem('authToken') || null),
+
   // Register a new user
   async register(userData) {
     try {
@@ -10,6 +13,7 @@ export const authService = {
       if (response.token) {
         localStorage.setItem('authToken', response.token);
         localStorage.setItem('userId', response.user.id);
+        this.authToken.value = response.token;
       }
       return response;
     } catch (error) {
@@ -26,6 +30,7 @@ export const authService = {
       if (response.token) {
         localStorage.setItem('authToken', response.token);
         localStorage.setItem('userId', response.user.id);
+        this.authToken.value = response.token;
       }
       return response;
     } catch (error) {
@@ -39,13 +44,9 @@ export const authService = {
     localStorage.removeItem('authToken');
     localStorage.removeItem('userId');
     localStorage.removeItem('activeRental');
+    this.authToken.value = null;
   },
-
-  // Check if user is authenticated
-  isAuthenticated() {
-    return !!localStorage.getItem('authToken');
-  },
-
+  
   // Get current user info
   async getCurrentUser() {
     if (!this.isAuthenticated()) {

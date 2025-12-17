@@ -3,14 +3,14 @@ import axios from 'axios';
 
 // Create an Axios instance with default config
 const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080/api',
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8080', // Gateway base URL
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
   }
 });
 
-// Request interceptor to add auth token if available
+// Request interceptor - добавляем токен
 apiClient.interceptors.request.use(
   (config) => {
     // Retrieve token from localStorage (or Vuex store)
@@ -20,21 +20,17 @@ apiClient.interceptors.request.use(
     }
     return config;
   },
-  (error) => {
-    return Promise.reject(error);
-  }
+  (error) => Promise.reject(error)
 );
 
-// Response interceptor to handle errors globally
+// Response interceptor - глобальная обработка ошибок
 apiClient.interceptors.response.use(
-  (response) => {
-    return response;
-  },
+  (response) => response,
   (error) => {
     if (error.response?.status === 401) {
       // Handle unauthorized access
       localStorage.removeItem('authToken');
-      window.location.href = '/login'; // Redirect to login
+      window.location.href = '/login';
     }
     return Promise.reject(error);
   }
@@ -45,11 +41,11 @@ export const apiService = {
   // Get nearby scooters
   async getScootersNearby(latitude, longitude, radius = 5000) {
     try {
-      const response = await apiClient.get('/scooters/nearby', {
+      const response = await apiClient.get('/api/v1/map/search', {
         params: {
-          lat: latitude,
-          lng: longitude,
-          radius: radius
+          latitude,
+          longitude,
+          radius
         }
       });
       return response.data;
@@ -59,52 +55,63 @@ export const apiService = {
     }
   },
 
-  // Get detailed rating for a specific scooter
-  async getScooterRating(scooterId) {
-    try {
-      const response = await apiClient.get(`/scooters/${scooterId}/rating`);
-      return response.data;
-    } catch (error) {
-      console.error(`Error fetching rating for scooter ${scooterId}:`, error);
-      throw error;
-    }
-  },
-
   // Start rental
-  async startRental(userId, scooterId) {
+  async startRental(userId, tripId, latitude = 0, longitude = 0) {
     try {
-      const response = await apiClient.post('/rentals/start', {
+      const response = await apiClient.post('/api/v1/rent/start', {
+        trip_id: tripId,
         user_id: userId,
-        scooter_id: scooterId
+        latitude,
+        longitude
       });
       return response.data;
     } catch (error) {
-      console.error(`Error starting rental for scooter ${scooterId}:`, error);
+      console.error('Error starting rental:', error);
       throw error;
     }
   },
 
   // End rental
-  async endRental(rentalId, scooterId) {
+  async endRental(tripId, userId, latitude = 0, longitude = 0) {
     try {
-      const response = await apiClient.post('/rentals/end', {
-        rental_id: rentalId,
-        scooter_id: scooterId
+      const response = await apiClient.post('/api/v1/rent/finish', {
+        trip_id: tripId,
+        user_id: userId,
+        latitude,
+        longitude
       });
       return response.data;
     } catch (error) {
-      console.error(`Error ending rental ${rentalId}:`, error);
+      console.error('Error ending rental:', error);
       throw error;
     }
   },
 
-  // Submit rating
-  async submitRating(ratingData) {
+  // Get scooter rating
+  async getScooterRating(scooterId) {
     try {
-      const response = await apiClient.post('/ratings', ratingData);
+      const response = await apiClient.get('/api/v1/rating/scooter', {
+        params: {
+          scooter_id: scooterId
+        }
+      });
       return response.data;
     } catch (error) {
-      console.error('Error submitting rating:', error);
+      console.error('Error fetching scooter rating:', error);
+      throw error;
+    }
+  },
+
+
+  // Reserve scooter
+  async reserveScooter(scooterId) {
+    try {
+      const response = await apiClient.post('/api/v1/rent/lock', {
+        scooter_id: scooterId
+      });
+      return response.data;
+    } catch (error) {
+      console.error('Error reserving scooter:', error);
       throw error;
     }
   },
@@ -112,7 +119,7 @@ export const apiService = {
   // Register user
   async register(userData) {
     try {
-      const response = await apiClient.post('/auth/register', userData);
+      const response = await apiClient.post('/api/v1/user/register', userData);
       return response.data;
     } catch (error) {
       console.error('Error registering user:', error);
@@ -123,12 +130,9 @@ export const apiService = {
   // Login user
   async login(credentials) {
     try {
-      const response = await apiClient.post('/auth/login', credentials);
-      // Store token in localStorage
+      const response = await apiClient.post('/api/v1/user/login', credentials);
       const { token } = response.data;
-      if (token) {
-        localStorage.setItem('authToken', token);
-      }
+      if (token) localStorage.setItem('authToken', token);
       return response.data;
     } catch (error) {
       console.error('Error logging in:', error);
@@ -136,10 +140,10 @@ export const apiService = {
     }
   },
 
-  // Get current user info
+  // Get current user profile
   async getCurrentUser() {
     try {
-      const response = await apiClient.get('/users/me');
+      const response = await apiClient.get('/api/v1/user/profile');
       return response.data;
     } catch (error) {
       console.error('Error getting current user:', error);

@@ -126,9 +126,6 @@ const handleSubmit = async () => {
       const credentials = { login: email.value, password: password.value };
       await authService.login(credentials);
     }
-    
-    // Redirect to main app after successful auth
-    window.location.href = '/';
   } catch (err) {
     console.error('Auth error:', err);
     error.value = err.response?.data?.message || 'Ошибка аутентификации';

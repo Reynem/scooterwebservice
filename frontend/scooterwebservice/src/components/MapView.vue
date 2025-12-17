@@ -31,6 +31,7 @@
 
 <script setup>
 import { ref, onMounted, watch } from 'vue';
+import {apiService} from "../services/api"
 import 'leaflet/dist/leaflet.css'; // Импорт стилей карты
 import L from 'leaflet'; // Импорт самой библиотеки
 
@@ -121,46 +122,13 @@ const fetchScooters = async () => {
     const latitude = 55.751244;
     const longitude = 37.618423;
     // В реальном проекте используем apiService
-    // const data = await apiService.getScootersNearby(latitude, longitude);
+    const data = await apiService.getScootersNearby(latitude, longitude);
     
     // Имитация задержки API
     await new Promise(resolve => setTimeout(resolve, 800));
 
     // MOCK DATA (с реальными координатами Москвы)
-    scooters.value = [
-      {
-        id: 'scooter-1',
-        name: 'Xiaomi Pro 2',
-        latitude: 55.751244,
-        longitude: 37.618423,
-        current_charge: 85,
-        rating: { overall: 3.7, tags: [] }
-      },
-      {
-        id: 'scooter-2',
-        name: 'Ninebot Max',
-        latitude: 55.755221,
-        longitude: 37.617432,
-        current_charge: 45,
-        rating: { overall: 4.2, tags: [] }
-      },
-      {
-        id: 'scooter-3',
-        name: 'Segway ES2',
-        latitude: 55.753256,
-        longitude: 37.621487,
-        current_charge: 20,
-        rating: { overall: 2.5, tags: [] }
-      },
-      {
-        id: 'scooter-4',
-        name: 'Kaabo Mantis',
-        latitude: 55.749123,
-        longitude: 37.615221,
-        current_charge: 92,
-        rating: { overall: 4.8, tags: [] }
-      }
-    ];
+    scooters.value = data.scooters;
     
     // После загрузки данных рисуем маркеры
     renderMarkers();
