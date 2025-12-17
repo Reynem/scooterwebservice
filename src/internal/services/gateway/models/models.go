@@ -24,3 +24,7 @@ type UserGateway interface {
 	UpdateBalance(ctx context.Context, userID string, amount float64, reason string) (float64, error)
 	ValidateToken(ctx context.Context, token string) (string, bool, error)
 }
+
+type RatingProducer interface {
+	SendRating(ctx context.Context, event RateEvent) error
+}

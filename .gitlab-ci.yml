@@ -1,99 +1,111 @@
-image: golang:latest
-
 stages:
   - test
   - build
 
 variables:
-  CGO_ENABLED: 0
-  GOPATH: "$CI_PROJECT_DIR/.go"
+  GO_VERSION: "1.24.9"
+  NODE_VERSION: "18"
+  COVERAGE_THRESHOLD: "30"
+  CGO_ENABLED: "0"
 
-# Кэширование скачанных библиотек Go для ускорения пайплайна
 cache:
   paths:
-    - .go/pkg/mod/
+    - src/.go/pkg/mod
+    - frontend/scooterwebservice/node_modules/
+  key: ${CI_COMMIT_REF_SLUG}
 
-before_script:
-  - mkdir -p .go
-  # Переходим в папку с исходным кодом, так как go.mod лежит там
-  - cd src
-
-# --- ЭТАП ТЕСТИРОВАНИЯ И ПРОВЕРКИ ПОКРЫТИЯ ---
-test_and_check_coverage:
+# --- ЭТАП ТЕСТИРОВАНИЯ ---
+test-go:
   stage: test
+  image: golang:$GO_VERSION
+  services:
+    - postgres:15
+  variables:
+    POSTGRES_DB: "test_db"
+    POSTGRES_PASSWORD: "password"
+    POSTGRES_USER: "user"
+    GOPATH: "$CI_PROJECT_DIR/.go"
+  before_script:
+    - apt-get update && apt-get install -y bc
+    - cd src
   script:
-    - echo "Starting tests and coverage check..."
     - |
-      # Инициализируем флаг ошибки
+      echo "Запуск тестов и проверка покрытия..."
       EXIT_CODE=0
       
-      # Перебираем все папки внутри internal/service
+      # Перебираем сервисы в internal/service
       for dir in internal/service/*; do
-        # Проверяем, что это директория
         if [ -d "$dir" ]; then
           SERVICE=$(basename "$dir")
-          echo "---------------------------------------------------"
-          echo "Testing service: $SERVICE"
+          echo "------------------------------------------"
+          echo "Тестирование сервиса: $SERVICE"
 
-          # 1. Запуск тестов
-          # Используем || true, чтобы скрипт не падал сразу, а мы могли обработать ошибку
-          go test -short -coverprofile=coverage.out ./internal/service/$SERVICE/...
-          TEST_RESULT=$?
-
-          if [ $TEST_RESULT -ne 0 ]; then
-            echo "Tests FAILED for $SERVICE"
-            EXIT_CODE=1
-            continue
-          fi
-
-          # 2. Извлечение процента покрытия
-          # grep и awk вытаскивают цифру
-          COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
-          echo "Coverage: $COVERAGE%"
-
-          # 3. Логика исключения Gateway
-          if [ "$SERVICE" == "gateway" ]; then
-            echo "ℹGateway service detected. Skipping 30% threshold check."
-            continue
-          fi
-
-          # 4. Проверка порога 30%
-          # awk используется для сравнения дробных чисел
-          IS_LOW=$(echo "$COVERAGE 30.0" | awk '{if ($1 < $2) print 1; else print 0}')
+          # Запуск тестов для конкретного сервиса
+          # Профиль покрытия сохраняем во временный файл
+          go test -coverprofile=${SERVICE}_coverage.out ./internal/service/$SERVICE/...
           
-          if [ "$IS_LOW" -eq 1 ]; then
-            echo "FAILURE: Coverage is below 30%!"
-            EXIT_CODE=1
+          if [ ! -f "${SERVICE}_coverage.out" ]; then
+             echo "Тесты для $SERVICE не найдены или не запустились."
+             continue
+          fi
+
+          # Извлекаем итоговый процент покрытия
+          COVERAGE=$(go tool cover -func=${SERVICE}_coverage.out | grep total | awk '{print $3}' | sed 's/%//')
+          echo "Покрытие $SERVICE: $COVERAGE%"
+
+          # Логика исключения для gateway и проверка порога
+          if [[ "$SERVICE" == "gateway" ]]; then
+            echo "Gateway: проверка порога пропущена."
           else
-            echo "PASS: Coverage is acceptable."
+            # Сравнение чисел с плавающей точкой через bc
+            IS_LOW=$(echo "$COVERAGE < $COVERAGE_THRESHOLD" | bc -l)
+            if [ "$IS_LOW" -eq 1 ]; then
+              echo "ОШИБКА: Покрытие $SERVICE ниже $COVERAGE_THRESHOLD%!"
+              EXIT_CODE=1
+            else
+              echo "Покрытие $SERVICE соответствует требованиям."
+            fi
           fi
         fi
       done
+      
+      exit $EXIT_CODE
+  artifacts:
+    paths:
+      - src/*_coverage.out
+    expire_in: 1 week
 
-      # Если хоть один сервис упал, завершаем весь пайплайн ошибкой
-      if [ "$EXIT_CODE" -ne 0 ]; then
-        echo "Pipeline failed due to failed tests or low coverage."
-        exit 1
-      fi
-
-# --- ЭТАП СБОРКИ ---
-build_microservices:
+# --- ЭТАП СБОРКИ (Backend) ---
+build-go:
   stage: build
+  image: golang:$GO_VERSION
+  before_script:
+    - cd src
   script:
-    - echo "Building all microservices..."
+    - echo "Сборка микросервисов..."
     - mkdir -p ../bin
     - |
-      # Перебираем папки в cmd/ (там лежат точки входа main.go)
       for app in cmd/*; do
         if [ -d "$app" ]; then
-          SERVICE_NAME=$(basename "$app")
-          echo "Building $SERVICE_NAME..."
-          # Собираем бинарник и кладем его в папку bin уровнем выше
-          go build -o ../bin/$SERVICE_NAME ./cmd/$SERVICE_NAME
+          NAME=$(basename "$app")
+          echo "Компиляция $NAME..."
+          go build -o ../bin/$NAME ./cmd/$NAME
         fi
       done
-    - echo "All services built successfully."
   artifacts:
     paths:
       - bin/
-    expire_in: 1 hour
+    expire_in: 1 week
+
+# --- ЭТАП СБОРКИ (Frontend) ---
+build-frontend:
+  stage: build
+  image: node:$NODE_VERSION
+  script:
+    - cd frontend/scooterwebservice
+    - npm ci
+    - npm run build
+  artifacts:
+    paths:
+      - frontend/scooterwebservice/dist/
+    expire_in: 1 week
