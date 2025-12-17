@@ -119,7 +119,7 @@ services:
 
   scooter:
     container_name: scooter-service
-    build: 
+    build:
       context: .
       dockerfile: docker/scooter.Dockerfile
     depends_on:
@@ -191,11 +191,22 @@ services:
         condition: service_started
     restart: unless-stopped
     ports:
-      - 8080:8080
+    - "8080:8080"
+
+  # --- 5. Nginx Reverse Proxy ---
+  nginx:
+    container_name: nginx-proxy
+    build:
+      context: .
+      dockerfile: Dockerfile.nginx
+    depends_on:
+      - gateway
+    ports:
+      - "80:80"
+    restart: unless-stopped
 
 
-
-# --- 5. Volumes ---
+# --- 6. Volumes ---
 volumes:
   postgres_scooters_volume:
   redis_rating_data:
