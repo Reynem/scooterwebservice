@@ -5,8 +5,8 @@
       <p class="text-gray-600">Как вы оцениваете этот самокат?</p>
     </div>
 
-    <!-- Rating Criteria -->
     <form @submit.prevent="submitRating" class="space-y-8">
+      <!-- Rating Criteria -->
       <div v-for="(criterion, key) in ratingCriteria" :key="key" class="pb-6 border-b border-gray-100">
         <div class="mb-3">
           <h4 class="font-semibold text-lg text-gray-800">{{ criterion.title }}</h4>
@@ -14,15 +14,31 @@
         </div>
 
         <div class="flex items-center">
-          <StarRating
-            v-model="ratings[key]"
-            :max-stars="5"
-            :show-value="true"
-            class="mr-4"
-          />
-          <div class="text-sm text-gray-500">
-            {{ getRatingDescription(key, ratings[key]) }}
+          <div class="flex items-center" @mouseleave="hoverRatings[key] = null">
+            <div 
+              v-for="n in 5" 
+              :key="n"
+              class="cursor-pointer"
+              @mouseover="hoverRatings[key] = n"
+              @click="ratings[key] = n"
+            >
+              <svg 
+                :class="[
+                  'w-8 h-8',
+                  n <= (hoverRatings[key] || ratings[key]) ? 'text-yellow-400' : 'text-gray-300',
+                  'cursor-pointer hover:text-yellow-500'
+                ]"
+                fill="currentColor" 
+                viewBox="0 0 20 20"
+              >
+                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+              </svg>
+            </div>
+            <span class="ml-3 text-gray-700 font-medium">{{ ratings[key] }}★</span>
           </div>
+        </div>
+        <div class="mt-2 text-sm text-gray-500">
+          {{ getRatingDescription(key, ratings[key]) }}
         </div>
       </div>
 
@@ -85,7 +101,7 @@
         </button>
         <button
           type="submit"
-          :disabled="isSubmitting"
+          :disabled="isSubmitting || !isFormValid"
           class="px-6 py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg transition-colors disabled:opacity-50"
         >
           {{ isSubmitting ? 'Отправка...' : 'Отправить оценку' }}
@@ -96,11 +112,8 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue';
-import StarRating from './StarRating.vue';
-import { apiService } from '../services/api';
+import { ref, reactive, computed } from 'vue';
 
-// Define props
 const props = defineProps({
   scooter: {
     type: Object,
@@ -108,26 +121,29 @@ const props = defineProps({
   }
 });
 
-// Define emits
 const emit = defineEmits(['rating-submit', 'rating-cancel']);
 
 // Rating criteria definitions
 const ratingCriteria = {
   clean: {
     title: 'Чистота',
-    description: 'Насколько чистый самокат?'
+    description: 'Насколько чистый самокат?',
+    key: 'clean'
   },
   control: {
     title: 'Управляемость',
-    description: 'Насколько легко управлять самокатом?'
+    description: 'Насколько легко управлять самокатом?',
+    key: 'control'
   },
   speed: {
     title: 'Скорость',
-    description: 'Насколько хороша максимальная скорость?'
+    description: 'Насколько хороша максимальная скорость?',
+    key: 'speed'
   },
   brakes: {
     title: 'Тормоза',
-    description: 'Насколько эффективны тормоза?'
+    description: 'Насколько эффективны тормоза?',
+    key: 'brakes'
   }
 };
 
@@ -139,50 +155,64 @@ const ratings = reactive({
   brakes: 0
 });
 
+const hoverRatings = reactive({
+  clean: null,
+  control: null,
+  speed: null,
+  brakes: null
+});
+
 const comments = ref('');
 const selectedImage = ref(null);
 const isSubmitting = ref(false);
 const fileInput = ref(null);
 
+// Check if form is valid (all ratings must be > 0)
+const isFormValid = computed(() => {
+  return ratings.clean > 0 && 
+         ratings.control > 0 && 
+         ratings.speed > 0 && 
+         ratings.brakes > 0;
+});
+
 // Get rating description based on value
 const getRatingDescription = (criterion, value) => {
   const descriptions = {
     clean: [
+      '',
       'Сильные загрязнения, липкие пятна, мусор',
       'Есть заметные загрязнения',
       'Умеренные загрязнения',
       'В целом чистый',
-      'Очень чистый',
       'Полностью чистый'
     ],
     control: [
+      '',
       'Руль люфтит, самокат «ведёт»',
       'Требует постоянного внимания',
       'Умеренные проблемы с управлением',
       'Хорошее управление',
-      'Отличное управление',
       'Плавное вращение, стабильное движение'
     ],
     speed: [
+      '',
       'Едва разгоняется',
       'Медленнее обычного',
       'Средняя скорость',
-      'Близко к нормальной скорости',
       'Хорошая скорость',
       'Максимальная скорость, соответствует заявленной'
     ],
     brakes: [
+      '',
       'Не срабатывают, долгий тормозной путь',
       'Слабая реакция тормозов',
       'Умеренная эффективность тормозов',
       'Хорошая эффективность тормозов',
-      'Быстрая реакция',
       'Мгновенный отклик, плавное торможение'
     ]
   };
 
-  // Value comes from 0-5 scale, but descriptions are 0-indexed
-  return descriptions[criterion][Math.min(value, 5)] || '';
+  return descriptions[criterion][value] || '';
 };
 
 // Handle file selection
@@ -200,33 +230,40 @@ const onFileChange = (event) => {
 // Remove selected image
 const removeImage = () => {
   selectedImage.value = null;
-  fileInput.value.value = ''; // Reset file input
+  fileInput.value.value = '';
 };
 
 // Submit the rating
 const submitRating = async () => {
+  if (!isFormValid.value) {
+    alert('Пожалуйста, оцените все критерии');
+    return;
+  }
+
   isSubmitting.value = true;
 
   try {
-    // Prepare rating data
+    // Данные для отправки (в будущем это будет отправляться в Rating Service)
     const ratingData = {
       scooter_id: props.scooter.id,
-      ratings: {
-        clean: ratings.clean,
-        control: ratings.control,
-        speed: ratings.speed,
-        brakes: ratings.brakes
-      },
-      comments: comments.value
-      // Note: In a real app, image would be uploaded separately
+      user_id: localStorage.getItem('userId'),
+      categories: [
+        { key: 'clean', name: 'Чистота', stars: ratings.clean },
+        { key: 'control', name: 'Управляемость', stars: ratings.control },
+        { key: 'speed', name: 'Скорость', stars: ratings.speed },
+        { key: 'brakes', name: 'Тормоза', stars: ratings.brakes }
+      ],
+      comments: comments.value,
+      timestamp: new Date().toISOString()
     };
 
-    // Call API to submit rating
-    const result = await apiService.submitRating(ratingData);
-    console.log('Rating submitted successfully:', result);
+    console.log('Rating data to submit:', ratingData);
+    
+    // TODO: Когда Rating Service будет готов, отправить данные туда
+    // await apiService.submitRating(ratingData);
 
     // Emit success event
-    emit('rating-submit', result);
+    emit('rating-submit', ratingData);
   } catch (error) {
     console.error('Error submitting rating:', error);
     alert('Ошибка отправки оценки: ' + error.message);

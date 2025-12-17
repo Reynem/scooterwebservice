@@ -7,14 +7,18 @@
           <h2 class="text-2xl font-bold text-gray-800">{{ scooter.name }}</h2>
           <p class="text-gray-600">ID: {{ scooter.id }}</p>
         </div>
-        <div class="text-right">
-          <div class="text-3xl font-bold text-indigo-600">{{ Math.floor(scooter.rating.overall) }}<span class="text-xl">★</span></div>
-          <div class="text-sm text-gray-500">Средний рейтинг</div>
+        <div v-if="ratingData" class="text-right">
+          <div class="text-3xl font-bold text-indigo-600">
+            {{ ratingData.overall?.stars || 0 }}<span class="text-xl">★</span>
+          </div>
+          <div class="text-sm text-gray-500">
+            {{ ratingData.total_ratings || 0 }} оценок
+          </div>
         </div>
       </div>
     </div>
 
-    <!-- Battery and Distance Info -->
+    <!-- Battery and Status Info -->
     <div class="grid grid-cols-2 gap-4">
       <div class="bg-blue-50 p-4 rounded-lg">
         <div class="text-sm text-gray-500">Заряд батареи</div>
@@ -30,37 +34,43 @@
         </div>
       </div>
       <div class="bg-green-50 p-4 rounded-lg">
-        <div class="text-sm text-gray-500">Расстояние</div>
-        <div class="text-xl font-bold mt-1">0.8 км</div>
+        <div class="text-sm text-gray-500">Статус</div>
+        <div class="text-lg font-bold mt-1">{{ getStatusText(scooter.status) }}</div>
       </div>
     </div>
 
     <!-- Rating Details -->
-    <div>
+    <div v-if="ratingData && ratingData.categories">
       <h3 class="text-lg font-semibold text-gray-800 mb-3">Детали рейтинга</h3>
       <div class="space-y-3">
-        <div v-for="(value, criterion) in scooter.rating.details" :key="criterion">
+        <div v-for="category in ratingData.categories" :key="category.key">
           <div class="flex justify-between items-center">
-            <span class="capitalize-first">{{ getCriterionName(criterion) }}</span>
-            <StarRating :rating="value" readonly @click="showComments(criterion)" />
-          </div>
-          <div v-if="expandedComments.includes(criterion)" class="mt-2 ml-2 text-sm text-gray-600">
-            <div v-for="tag in getTagsForCriterion(criterion)" :key="tag" class="inline-block bg-gray-100 rounded-full px-3 py-1 mr-2 mb-1">
-              {{ tag }}
+            <span class="font-medium">{{ category.name }}</span>
+            <div class="flex items-center">
+              <div class="flex mr-2">
+                <svg 
+                  v-for="n in 5" 
+                  :key="n"
+                  class="w-5 h-5"
+                  :class="n <= category.stars ? 'text-yellow-400' : 'text-gray-300'"
+                  fill="currentColor" 
+                  viewBox="0 0 20 20"
+                >
+                  <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+                </svg>
+              </div>
+              <span class="text-sm text-gray-600">{{ category.score.toFixed(1) }}</span>
             </div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Tags/Comments -->
-    <div>
-      <h3 class="text-lg font-semibold text-gray-800 mb-3">Комментарии пользователей</h3>
-      <div class="flex flex-wrap gap-2">
-        <div v-for="tag in scooter.rating.tags" :key="tag" class="bg-gray-100 rounded-full px-3 py-1 text-sm">
-          {{ tag }}
-        </div>
-        <div v-if="scooter.rating.tags.length === 0" class="text-gray-500 italic">Нет комментариев</div>
+    <!-- Location Info -->
+    <div class="bg-gray-50 p-4 rounded-lg">
+      <div class="text-sm text-gray-500 mb-1">Координаты</div>
+      <div class="text-sm">
+        <span class="font-mono">{{ scooter.latitude.toFixed(6) }}, {{ scooter.longitude.toFixed(6) }}</span>
       </div>
     </div>
 
@@ -84,7 +94,7 @@
         </button>
       </div>
     </div>
-    <div v-else class="pt-4">
+    <div v-else-if="scooter.status === 1" class="pt-4">
       <button
         @click="startRental"
         :disabled="isProcessing"
@@ -93,6 +103,11 @@
         {{ isProcessing ? 'Обработка...' : 'Арендовать самокат' }}
       </button>
     </div>
+    <div v-else class="pt-4">
+      <div class="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-center">
+        <p class="text-yellow-800">Самокат недоступен для аренды</p>
+      </div>
+    </div>
   </div>
   <div v-else class="text-gray-500 italic">
     Выберите самокат на карте для просмотра информации
@@ -100,11 +115,9 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
-import StarRating from './StarRating.vue';
-import { rentalService } from '../services/rentalService';
+import { ref, watch } from 'vue';
+import { apiService } from '../services/api';
 
-// Define props
 const props = defineProps({
   scooter: {
     type: Object,
@@ -116,73 +129,57 @@ const props = defineProps({
   }
 });
 
-// Define emits
 const emit = defineEmits(['start-rental', 'start-rating']);
 
-// State
-const expandedComments = ref([]);
+const ratingData = ref(null);
 const isProcessing = ref(false);
 
-// Get battery color based on charge level
+// Load rating data when scooter changes
+watch(() => props.scooter, async (newScooter) => {
+  if (newScooter) {
+    try {
+      const rating = await apiService.getScooterRating(newScooter.id);
+      ratingData.value = rating;
+    } catch (error) {
+      console.error('Failed to load rating:', error);
+      ratingData.value = null;
+    }
+  }
+}, { immediate: true });
+
 const getBatteryClass = (charge) => {
   if (charge >= 70) return 'bg-green-500';
   if (charge >= 40) return 'bg-yellow-500';
   return 'bg-red-500';
 };
 
-// Get display name for rating criterion
-const getCriterionName = (criterion) => {
-  const names = {
-    clean: 'Чистота',
-    control: 'Управляемость',
-    speed: 'Скорость',
-    brakes: 'Тормоза'
+const getStatusText = (status) => {
+  const statusMap = {
+    0: 'Неизвестно',
+    1: 'Доступен',
+    2: 'Арендован',
+    3: 'Сломан'
   };
-  return names[criterion] || criterion;
+  return statusMap[status] || 'Неизвестно';
 };
 
-// Get tags for a specific criterion
-const getTagsForCriterion = (criterion) => {
-  // In a real app, this would come from the API
-  // For now, we'll just return a subset based on mock data
-  if (props.scooter && props.scooter.rating) {
-    return props.scooter.rating.tags.filter(tag => {
-      // Simplified logic - in real app, tags would be associated with criteria
-      if (criterion === 'clean') return tag.includes('чист') || tag.includes('грязн');
-      if (criterion === 'speed') return tag.includes('быстр') || tag.includes('медлен');
-      if (criterion === 'brakes') return tag.includes('тормоз');
-      return false;
-    });
-  }
-  return [];
-};
-
-// Show comments for a criterion
-const showComments = (criterion) => {
-  if (expandedComments.value.includes(criterion)) {
-    expandedComments.value = expandedComments.value.filter(item => item !== criterion);
-  } else {
-    expandedComments.value.push(criterion);
-  }
-};
-
-// Capitalize first letter of a string
-const capitalizeFirst = (str) => {
-  return str.charAt(0).toUpperCase() + str.slice(1);
-};
-
-// Start rental process
 const startRental = async () => {
   if (!props.scooter) return;
 
   isProcessing.value = true;
 
   try {
-    // In a real app, we would get the user ID from the auth store
-    const userId = localStorage.getItem('userId') || 'demo-user';
-    const result = await rentalService.startRental(userId, props.scooter.id);
-    console.log('Rental started:', result);
-    emit('start-rental', result);
+    const userId = localStorage.getItem('userId');
+    if (!userId) {
+      alert('Пожалуйста, войдите в систему');
+      return;
+    }
+
+    // Update scooter status to RENTED (2)
+    await apiService.updateScooterStatus(props.scooter.id, 2);
+    
+    console.log('Rental started for scooter:', props.scooter.id);
+    emit('start-rental', { scooter_id: props.scooter.id });
   } catch (error) {
     console.error('Failed to start rental:', error);
     alert('Ошибка начала аренды: ' + error.message);
@@ -191,15 +188,15 @@ const startRental = async () => {
   }
 };
 
-// Complete rental process
 const completeRental = async () => {
   if (!props.scooter) return;
 
   isProcessing.value = true;
 
   try {
-    // In a real app, we would have a rental ID to complete the specific rental
-    // For demo purposes, we'll just emit the event to show the rating form
+    // Update scooter status back to AVAILABLE (1)
+    await apiService.updateScooterStatus(props.scooter.id, 1);
+    
     console.log('Completing rental for scooter:', props.scooter.id);
     emit('start-rating');
   } catch (error) {
@@ -210,15 +207,12 @@ const completeRental = async () => {
   }
 };
 
-// Extend rental duration
 const extendRental = async () => {
   if (!props.scooter) return;
 
   isProcessing.value = true;
 
   try {
-    // In a real app, this would call an API endpoint to extend the rental
-    // For demo purposes, we'll just show an alert
     console.log('Extending rental for scooter:', props.scooter.id);
     alert('Аренда продлена на 15 минут');
   } catch (error) {

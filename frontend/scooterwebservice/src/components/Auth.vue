@@ -115,11 +115,15 @@ const handleSubmit = async () => {
       }
       
       // Registration
-      const userData = { email: email.value, password: password.value };
+      const userData = {
+        login: email.value,
+        nickname: email.value.split('@')[0],
+        password: password.value
+      };
       await authService.register(userData);
     } else {
       // Login
-      const credentials = { email: email.value, password: password.value };
+      const credentials = { login: email.value, password: password.value };
       await authService.login(credentials);
     }
     

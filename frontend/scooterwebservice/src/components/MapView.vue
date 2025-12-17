@@ -31,7 +31,6 @@
 
 <script setup>
 import { ref, onMounted, watch } from 'vue';
-import { apiService } from '../services/api';
 import 'leaflet/dist/leaflet.css'; // Импорт стилей карты
 import L from 'leaflet'; // Импорт самой библиотеки
 
