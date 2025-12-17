@@ -132,13 +132,15 @@ services:
     restart: unless-stopped
 
   geomap:
-    container_name: geomap
+    container_name: geomap-service
     build: 
       context: .
       dockerfile: docker/geomap.Dockerfile
     depends_on:
       kafka:
         condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
       redis_geomap:
         condition: service_healthy
       scooter: 
@@ -146,9 +148,33 @@ services:
       rating:
         condition: service_started
     restart: unless-stopped
+  
+  user:
+    container_name: user-service
+    build: 
+      context: .
+      dockerfile: docker/user.Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  payment:
+    container_name: payment-service
+    build: 
+      context: .
+      dockerfile: docker/payment.Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      user:
+        condition: service_started
+    restart: unless-stopped
 
   gateway:
-    container_name: gateway
+    container_name: gateway-service
     build: 
       context: .
       dockerfile: docker/gateway.Dockerfile
@@ -161,11 +187,14 @@ services:
         condition: service_started
       geomap:
         condition: service_started
+      user:
+        condition: service_started
     restart: unless-stopped
     ports:
       - 8080:8080
 
-    
+
+
 # --- 5. Volumes ---
 volumes:
   postgres_scooters_volume:

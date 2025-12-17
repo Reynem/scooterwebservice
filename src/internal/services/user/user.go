@@ -174,6 +174,15 @@ func (s *UserService) UpdateBalance(ctx context.Context, userID string, amount f
 	return user.Balance, nil
 }
 
+func (s *UserService) ValidateToken(ctx context.Context, token string) (string, error) {
+	userID, err := s.jwtManager.Verify(token)
+	if err != nil {
+		return "", err
+	}
+
+	return userID, nil
+}
+
 // --- helpers ---
 
 func (s *UserService) InternalAuthenticate(ctx context.Context) error {

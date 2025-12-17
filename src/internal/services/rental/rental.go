@@ -108,6 +108,7 @@ func (s *RentalService) StartTrip(ctx context.Context, tripID, userID string, la
 
 	return trip, nil
 }
+
 func (s *RentalService) EndTrip(ctx context.Context, tripID, userID string, lat, lon float64) (*models.Trip, error) {
 	if err := validateIDs(tripID, userID); err != nil {
 		return nil, err

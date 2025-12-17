@@ -153,3 +153,12 @@ func (s *UserServer) DeleteUser(ctx context.Context, req *pb.DeleteUserRequest) 
 
 	return &pb.DeleteUserResponse{Success: true}, nil
 }
+
+func (s *UserServer) ValidateToken(ctx context.Context, req *pb.ValidateTokenRequest) (*pb.ValidateTokenResponse, error) {
+	userID, err := s.service.ValidateToken(ctx, req.JwtToken)
+	if err != nil {
+		return &pb.ValidateTokenResponse{Id: "", Valid: false}, status.Error(codes.Unauthenticated, "invalid token")
+	}
+
+	return &pb.ValidateTokenResponse{Id: userID, Valid: true}, nil
+}
