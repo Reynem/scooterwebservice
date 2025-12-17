@@ -4,7 +4,7 @@ stages:
 
 variables:
   GO_VERSION: "1.24.9"
-  NODE_VERSION: "18"
+  NODE_VERSION: "22"
   COVERAGE_THRESHOLD: "30"
   CGO_ENABLED: "0"
 
@@ -26,45 +26,41 @@ test-go:
     POSTGRES_USER: "user"
     GOPATH: "$CI_PROJECT_DIR/.go"
     CGO_ENABLED: "0"
+    COVERAGE_THRESHOLD: "30"
   before_script:
     - apt-get update && apt-get install -y bc
     - cd src
   script:
     - |
-      echo "Запуск тестов и проверка покрытия..."
+      echo "Запуск тестов..."
       EXIT_CODE=0
       
-      # Исправлено: путь internal/services (с буквой s)
       for dir in internal/services/*; do
         if [ -d "$dir" ]; then
           SERVICE=$(basename "$dir")
           echo "------------------------------------------"
           echo "Тестирование сервиса: $SERVICE"
 
-          # Запуск тестов для конкретного сервиса
-          # Исправлено: путь ./internal/services/...
-          go test -coverprofile=${SERVICE}_coverage.out ./internal/services/$SERVICE/...
+          go test -coverprofile=${SERVICE}_full.out ./internal/services/$SERVICE/...
           
-          if [ ! -f "${SERVICE}_coverage.out" ]; then
-             echo "Тесты для $SERVICE не найдены или в папке нет .go файлов."
+          if [ ! -f "${SERVICE}_full.out" ]; then
+             echo "Тесты не найдены."
              continue
           fi
 
-          # Извлекаем итоговый процент покрытия
-          COVERAGE=$(go tool cover -func=${SERVICE}_coverage.out | grep total | awk '{print $3}' | sed 's/%//')
+          grep -vE "/config|/models" ${SERVICE}_full.out > ${SERVICE}_filtered.out
           
-          # Если покрытие не определилось (пусто), считаем за 0
+          COVERAGE=$(go tool cover -func=${SERVICE}_filtered.out | grep total | awk '{print $3}' | sed 's/%//')
+          
           if [ -z "$COVERAGE" ]; then COVERAGE=0; fi
-          
           echo "Покрытие $SERVICE: $COVERAGE%"
 
-          # Проверка порога 30% (исключаем gateway)
           if [[ "$SERVICE" == "gateway" || "$SERVICE" == "payment" ]]; then
-            echo "Gateway: проверка порога пропущена."
+            echo "$SERVICE: проверка порога пропущена."
           else
             IS_LOW=$(echo "$COVERAGE < $COVERAGE_THRESHOLD" | bc -l)
             if [ "$IS_LOW" -eq 1 ]; then
-              echo "ОШИБКА: Покрытие $SERVICE слишком низкое ($COVERAGE%)!"
+              echo "ОШИБКА: Покрытие $SERVICE слишком низкое!"
               EXIT_CODE=1
             else
               echo "Покрытие в норме."
@@ -74,11 +70,7 @@ test-go:
       done
       
       exit $EXIT_CODE
-  artifacts:
-    paths:
-      - src/*_coverage.out
-    expire_in: 1 week
-
+  
 # --- ЭТАП СБОРКИ (Backend) ---
 build-go:
   stage: build

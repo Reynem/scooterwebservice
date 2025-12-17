@@ -1,5 +1,7 @@
 # Документация по API для Scooter Web Service
 
+ДЛЯ ТЕСТИРОВАНИЯ У GATEWAY проброшен 8080 порт
+
 ## Обзор архитектуры
 
 Веб-приложение состоит из следующих основных компонентов:
@@ -33,7 +35,24 @@ Nginx выполняет следующие функции:
 ### Authentication и профиль пользователя
 
 - **POST /api/v1/user/register**: Регистрация нового пользователя
+
+```json
+{
+   "nickname": "ScooterRider",
+   "login": "rider@example.com",
+   "password": "strongpassword123"
+}
+```
+
 - **POST /api/v1/user/login**: Аутентификация пользователя
+
+```json
+{
+   "login": "rider@example.com",
+   "password": "strongpassword123"
+}
+```
+
 - **GET /api/v1/user/profile**: Получение профиля авторизованного пользователя
 
 Конфигурация сервиса:
@@ -62,6 +81,74 @@ Nginx выполняет следующие функции:
 - Хост: `geomap` (внутри Docker-сети)
 - Порт: `8083`
 - Маршрут: `/api/v1/map/search`
+
+1. Использование метода GET
+Параметры передаются в строке запроса (Query string).
+
+URL: `GET /api/v1/map/search?latitude=55.7558&longitude=37.6173&radius=500`
+Ответ:
+```json
+{
+    "scooters": [
+        {
+            "id": "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+            "name": "Xiaomi Pro 2",
+            "current_charge": 60,
+            "latitude": 55.752,
+            "longitude": 37.62,
+            "status": "available",
+            "updated_at": 1765986626038354798,
+            "rating": {
+                "overall": 0,
+                "total_ratings": 0,
+                "categories": [
+                    {
+                        "name": "Чистота",
+                        "key": "clean",
+                        "stars": 0,
+                        "score": 0
+                    },
+                    {
+                        "name": "Управляемость",
+                        "key": "control",
+                        "stars": 0,
+                        "score": 0
+                    },
+                    {
+                        "name": "Скорость",
+                        "key": "speed",
+                        "stars": 0,
+                        "score": 0
+                    },
+                    {
+                        "name": "Тормоза",
+                        "key": "brakes",
+                        "stars": 0,
+                        "score": 0
+                    }
+                ]
+            }
+        }
+    ]
+}
+```
+
+2. Использование метода POST
+Параметры передаются в теле запроса в формате JSON.
+
+URL: POST /api/v1/map/search
+
+Заголовки: Content-Type: application/json
+
+Тело запроса:
+
+```json
+{
+  "latitude": 55.7558,
+  "longitude": 37.6173,
+  "radius": 500.0
+}
+```
 
 ## Архитектура взаимодействия между компонентами
 
