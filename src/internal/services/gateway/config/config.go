@@ -1,0 +1,33 @@
+package config
+
+import (
+	"fmt"
+
+	"github.com/ilyakaznacheev/cleanenv"
+)
+
+type GatewayConfig struct {
+	Address  string `env:"HTTP_ADDRESS" env-default:"localhost"`
+	Port     int    `env:"HTTP_PORT" env-default:"50051"`
+	LogLevel string `env:"LOG_LEVEL" env-default:"info"`
+
+	GeoMapServiceHost string `env:"MAP_HOST" env-default:"localhost"`
+	GeoMapServicePort int    `env:"MAP_PORT" env-default:"50052"`
+	GeoMapServicePath string `env:"MAP_PATH" env-default:"/map"`
+
+	UserServiceHost string `env:"USER_HOST" env-default:"localhost"`
+	UserServicePort int    `env:"USER_PORT" env-default:"50053"`
+
+	RentalServiceHost string `env:"RENTAL_HOST" env-default:"localhost"`
+	RentalServicePort int    `env:"RENTAL_PORT" env-default:"50054"`
+}
+
+func ParseConfig(path string) (*GatewayConfig, error) {
+	cfg := &GatewayConfig{}
+
+	if err := cleanenv.ReadConfig(path, cfg); err != nil {
+		return nil, fmt.Errorf("failed to parse config %w", err)
+	}
+
+	return cfg, nil
+}

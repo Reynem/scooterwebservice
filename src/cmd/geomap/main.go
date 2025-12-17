@@ -47,14 +47,14 @@ func main() {
 	}
 
 	scooterAddr := fmt.Sprintf("%s:%d", cfg.ScooterServiceHost, cfg.ScooterServicePort)
-	scooterConn, err := grpc.Dial(scooterAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	scooterConn, err := grpc.NewClient(scooterAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		lg.Fatal(ctx, "failed to connect to ScooterService", logger.StringField("err", err.Error()))
 	}
 	defer scooterConn.Close()
 
 	ratingAddr := fmt.Sprintf("%s:%d", cfg.RatingServiceHost, cfg.RatingServicePort)
-	ratingConn, err := grpc.Dial(ratingAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	ratingConn, err := grpc.NewClient(ratingAddr, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		lg.Fatal(ctx, "failed to connect to RatingService", logger.StringField("err", err.Error()))
 	}
