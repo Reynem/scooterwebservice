@@ -1,0 +1,26 @@
+FROM node:20-alpine AS frontend-build
+
+WORKDIR /app
+
+# Копируем файлы с фронта
+COPY ./frontend/scooterwebservice .
+
+# Устанавливаем зависимости
+RUN npm install
+
+# Собираем фронт
+RUN npm run build
+
+# Часть с продом
+FROM nginx:alpine
+
+# Копируем конфигурацию нжинкс
+COPY ./nginx.conf /etc/nginx/nginx.conf
+
+# Копируем собранные файлы фронта
+COPY --from=frontend-build /app/dist /usr/share/nginx/html
+
+EXPOSE 80
+
+# Отключаем демона 😈😈😈
+CMD ["nginx", "-g", "daemon off;"]
