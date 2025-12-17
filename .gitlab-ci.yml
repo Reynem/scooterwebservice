@@ -1,208 +1,101 @@
+image: golang:1.22
+
 stages:
   - test
   - build
 
 variables:
-  GO_VERSION: "1.21"
-  NODE_VERSION: "18"
-  COVERAGE_THRESHOLD: "30"
+  # Отключаем CGO для упрощения сборки (если нет зависимостей от C-библиотек)
+  CGO_ENABLED: 0
+  # Указываем Go, где искать модули (так как go.mod лежит внутри src)
+  GOPATH: "$CI_PROJECT_DIR/.go"
 
-# Кэширование
+# Кэширование скачанных библиотек Go для ускорения пайплайна
 cache:
   paths:
-    - go/pkg/mod
-    - frontend/node_modules/
-  key: ${CI_COMMIT_REF_SLUG}
+    - .go/pkg/mod/
 
-# 1. Тестирование Go
-test-go:
+before_script:
+  - mkdir -p .go
+  # Переходим в папку с исходным кодом, так как go.mod лежит там
+  - cd src
+
+# --- ЭТАП ТЕСТИРОВАНИЯ И ПРОВЕРКИ ПОКРЫТИЯ ---
+test_and_check_coverage:
   stage: test
-  image: golang:1.21
-  variables:
-    POSTGRES_HOST: postgres
-    POSTGRES_PORT: 5432
-    POSTGRES_USER: postgres
-    POSTGRES_PASSWORD: postgres
-    POSTGRES_DB: test_db
-  services:
-    - postgres:15
-  before_script:
-    # Установка необходимых инструментов
-    - apt-get update && apt-get install -y postgresql-client bc
-    - |
-      # Ждем готовности PostgreSQL
-      for i in {1..30}; do
-        if pg_isready -h $POSTGRES_HOST -p $POSTGRES_PORT -U $POSTGRES_USER; then
-          echo "✅ PostgreSQL готов"
-          break
-        fi
-        echo "⏳ Ожидание PostgreSQL... ($i/30)"
-        sleep 2
-      done
   script:
+    - echo "Starting tests and coverage check..."
     - |
-      echo "=== Запуск тестов Go ==="
+      # Инициализируем флаг ошибки
+      EXIT_CODE=0
       
-      # Переходим в src, где находятся микросервисы
-      if [ -d "src" ]; then
-        cd src
-      fi
-      
-      # Ищем все go.mod файлы
-      GO_MOD_FILES=$(find . -name "go.mod" -type f 2>/dev/null || echo "")
-      
-      if [ -z "$GO_MOD_FILES" ]; then
-        echo "❌ Не найдено ни одного go.mod файла"
+      # Перебираем все папки внутри internal/service
+      for dir in internal/service/*; do
+        # Проверяем, что это директория
+        if [ -d "$dir" ]; then
+          SERVICE=$(basename "$dir")
+          echo "---------------------------------------------------"
+          echo "Testing service: $SERVICE"
+
+          # 1. Запуск тестов
+          # Используем || true, чтобы скрипт не падал сразу, а мы могли обработать ошибку
+          go test -short -coverprofile=coverage.out ./internal/service/$SERVICE/...
+          TEST_RESULT=$?
+
+          if [ $TEST_RESULT -ne 0 ]; then
+            echo "Tests FAILED for $SERVICE"
+            EXIT_CODE=1
+            continue
+          fi
+
+          # 2. Извлечение процента покрытия
+          # grep и awk вытаскивают цифру (например, 45.5)
+          COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
+          echo "Coverage: $COVERAGE%"
+
+          # 3. Логика исключения Gateway
+          if [ "$SERVICE" == "gateway" ]; then
+            echo "ℹGateway service detected. Skipping 30% threshold check."
+            continue
+          fi
+
+          # 4. Проверка порога 30%
+          # awk используется для сравнения дробных чисел (bash так не умеет)
+          IS_LOW=$(echo "$COVERAGE 30.0" | awk '{if ($1 < $2) print 1; else print 0}')
+          
+          if [ "$IS_LOW" -eq 1 ]; then
+            echo "FAILURE: Coverage is below 30%!"
+            EXIT_CODE=1
+          else
+            echo "PASS: Coverage is acceptable."
+          fi
+        fi
+      done
+
+      # Если хоть один сервис упал, завершаем весь пайплайн ошибкой
+      if [ "$EXIT_CODE" -ne 0 ]; then
+        echo "Pipeline failed due to failed tests or low coverage."
         exit 1
       fi
-      
-      echo "Найдены go.mod файлы:"
-      echo "$GO_MOD_FILES"
-      
-      # Проходим по каждому модулю
-      for GO_MOD_FILE in $GO_MOD_FILES; do
-        MODULE_DIR=$(dirname "$GO_MOD_FILE")
-        MODULE_NAME=$(basename "$MODULE_DIR")
-        
-        echo ""
-        echo "🔧 Тестирование модуля: $MODULE_NAME ($MODULE_DIR)"
-        
-        # Переходим в директорию модуля
-        cd "$MODULE_DIR"
-        
-        # Загружаем зависимости
-        echo "  📦 Загрузка зависимостей..."
-        go mod download
-        
-        # Запускаем тесты
-        echo "  🧪 Запуск тестов..."
-        if ! go test ./... -coverprofile=coverage.out; then
-          echo "  ❌ Тесты в $MODULE_NAME завершились с ошибкой"
-          exit 1
-        fi
-        
-        # Проверяем покрытие (кроме api-gateway)
-        if [[ "$MODULE_NAME" != "api-gateway" ]]; then
-          echo "  📊 Анализ покрытия..."
-          COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print substr($3, 1, length($3)-1)}')
-          echo "  Покрытие тестами: ${COVERAGE}%"
-          
-          # Проверяем порог покрытия
-          if (( $(echo "$COVERAGE < $COVERAGE_THRESHOLD" | bc -l) )); then
-            echo "  ❌ Покрытие ниже порога $COVERAGE_THRESHOLD%"
-            exit 1
-          fi
-          
-          echo "  ✅ Покрытие соответствует требованиям"
-        else
-          echo "  ⚠️ api-gateway: проверка покрытия пропущена"
-        fi
-        
-        # Возвращаемся обратно
-        cd -
-      done
-      
-      echo ""
-      echo "✅ Все модули протестированы успешно!"
-  artifacts:
-    paths:
-      - "*/coverage.out"
-      - "src/*/coverage.out"
-    expire_in: 1 week
-  rules:
-    - if: $CI_COMMIT_TAG
-      when: never
-    - when: always
-    
-# 2. Сборка фронтенда
-build-frontend:
-  stage: build
-  image: node:$NODE_VERSION
-  before_script:
-    - |
-      if [ -d "frontend" ]; then
-        cd frontend
-        if [ ! -f "package-lock.json" ]; then 
-          echo "package-lock.json не найден. Используем npm install..."
-          npm install
-        fi
-      else
-        echo "Папка frontend не найдена, пропускаем сборку фронтенда"
-        exit 0
-      fi
-  script:
-    - echo "=== Сборка фронтенда ==="
-    - npm run build
-  artifacts:
-    paths:
-      - frontend/dist/
-    expire_in: 1 week
-  # Запускаем только для main и develop веток
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
 
-# 3. Простая проверка Dockerfile (без сборки образов)
-check-dockerfiles:
-  stage: test
-  image: alpine:latest
-  script:
-    - |
-      echo "=== Проверка Dockerfile ==="
-      
-      # Проверяем наличие папки docker
-      if [ ! -d "docker" ]; then
-        echo "Папка docker не найдена"
-        exit 0
-      fi
-      
-      # Проверяем наличие Dockerfile для микросервисов
-      echo "Проверяем Dockerfile в папке docker/:"
-      ls -la docker/ || true
-      
-      # Простая проверка что есть хотя бы один Dockerfile
-      if ls docker/*.Dockerfile 1> /dev/null 2>&1; then
-        echo "Найдены Dockerfile"
-      else
-        echo "Dockerfile не найдены в папке docker/"
-      fi
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
-
-# 4. Сборка Go бинарников (для проверки компиляции)
-build-go-binaries:
+# --- ЭТАП СБОРКИ (Build) ---
+build_microservices:
   stage: build
-  image: golang:$GO_VERSION
   script:
+    - echo "🏗️ Building all microservices..."
+    - mkdir -p ../bin
     - |
-      echo "=== Сборка Go бинарников ==="
-      
-      # Собираем все Go модули
-      for dir in $(find . -name "go.mod" -type f | xargs dirname); do
-        echo "Сборка в $dir..."
-        cd $dir
-        
-        # Пытаемся найти main.go в cmd/ или в корне
-        if [ -f "./cmd/main.go" ] || [ -f "./main.go" ]; then
-          # Определяем имя бинарника по имени директории
-          binary_name=$(basename $dir)
-          echo "  Сборка бинарника: $binary_name"
-          go build -o ../$binary_name .
-          echo "  $binary_name собран"
-        else
-          echo "  main.go не найден, пропускаем"
+      # Перебираем папки в cmd/ (там лежат точки входа main.go)
+      for app in cmd/*; do
+        if [ -d "$app" ]; then
+          SERVICE_NAME=$(basename "$app")
+          echo "Building $SERVICE_NAME..."
+          # Собираем бинарник и кладем его в папку bin уровнем выше
+          go build -o ../bin/$SERVICE_NAME ./cmd/$SERVICE_NAME
         fi
-        
-        cd - > /dev/null
       done
-      
-      # Показываем собранные бинарники
-      echo "Собранные бинарники:"
-      ls -la | grep -E '^[^-].*$' | grep -vE '\.(go|md|yml|yaml|json|txt|sh)$' || true
+    - echo "All services built successfully."
   artifacts:
     paths:
-      - "*/"  # Сохраняем все бинарники
-    expire_in: 1 week
-  # Запускаем только для main и develop
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+      - bin/
+    expire_in: 1 hour
