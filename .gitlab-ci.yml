@@ -46,47 +46,71 @@ build-docker:
     - main
     - develop
     - tags
-  variables:
-    DOCKER_BUILDKIT: "1"
+  when: manual  # Сделаем ручной запуск для начала
   before_script:
-    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+    - |
+      # Проверяем, есть ли переменные registry, если нет - пропускаем push
+      if [ -z "$CI_REGISTRY_USER" ] || [ -z "$CI_REGISTRY_PASSWORD" ]; then
+        echo "Registry credentials not set. Images will only be built locally."
+        SKIP_PUSH=true
+      else
+        docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
+      fi
   script:
     - |
       echo "Сборка Docker образов"
       
-      # Сборка каждого микросервиса
-      for service_dir in src/*/; do
-        service=$(basename $service_dir)
-        
-        if [[ -f "docker/$service.Dockerfile" ]]; then
-          echo "Сборка образа для $service..."
-          
-          # Сборка образа
-          docker build \
-            -f docker/$service.Dockerfile \
-            -t $CI_REGISTRY_IMAGE/$service:$CI_COMMIT_SHORT_SHA \
-            -t $CI_REGISTRY_IMAGE/$service:latest \
-            .
-          
-          # Пуш в registry
-          docker push $CI_REGISTRY_IMAGE/$service:$CI_COMMIT_SHORT_SHA
-          docker push $CI_REGISTRY_IMAGE/$service:latest
-          
-          echo "Образ для $service собран и загружен"
-        fi
-      done
+      # Проверяем существование папки docker
+      if [ ! -d "docker" ]; then
+        echo "Папка docker не найдена. Создайте Dockerfile для микросервисов."
+        exit 1
+      fi
       
-      # Сборка API Gateway (хз надо ли)
+      # Сборка только scooter микросервиса для начала
+      if [[ -f "docker/scooter.Dockerfile" ]]; then
+        echo "Сборка образа для scooter..."
+        docker build \
+          -f docker/scooter.Dockerfile \
+          -t scooter-service:latest \
+          .
+        
+        # Сохраняем образ как tar архив
+        docker save scooter-service:latest -o scooter-service.tar
+        
+        if [ -z "$SKIP_PUSH" ]; then
+          docker tag scooter-service:latest $CI_REGISTRY_IMAGE/scooter:$CI_COMMIT_SHORT_SHA
+          docker push $CI_REGISTRY_IMAGE/scooter:$CI_COMMIT_SHORT_SHA
+          echo "Образ scooter загружен в registry"
+        fi
+        
+        echo "Образ scooter собран"
+      else
+        echo "Dockerfile для scooter не найден в папке docker/"
+      fi
+      
+      # Проверяем наличие gateway
       if [[ -f "docker/gateway.Dockerfile" ]]; then
         echo "Сборка образа для api-gateway..."
         docker build \
           -f docker/gateway.Dockerfile \
-          -t $CI_REGISTRY_IMAGE/api-gateway:$CI_COMMIT_SHORT_SHA \
-          -t $CI_REGISTRY_IMAGE/api-gateway:latest \
+          -t api-gateway:latest \
           .
-        docker push $CI_REGISTRY_IMAGE/api-gateway:$CI_COMMIT_SHORT_SHA
-        docker push $CI_REGISTRY_IMAGE/api-gateway:latest
+        
+        docker save api-gateway:latest -o api-gateway.tar
+        
+        if [ -z "$SKIP_PUSH" ]; then
+          docker tag api-gateway:latest $CI_REGISTRY_IMAGE/api-gateway:$CI_COMMIT_SHORT_SHA
+          docker push $CI_REGISTRY_IMAGE/api-gateway:$CI_COMMIT_SHORT_SHA
+          echo "✅ Образ api-gateway загружен в registry"
+        fi
       fi
+  artifacts:
+    paths:
+      - "*.tar"
+    expire_in: 1 week
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
+      when: manual  # Только ручной запуск
 
 test-go:
   stage: test
