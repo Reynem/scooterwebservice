@@ -64,7 +64,7 @@ func main() {
 	scooterClient := client.NewGRPCScooterClient(scooterConn)
 	ratingClient := client.NewGRPCRatingClient(ratingConn)
 
-	geoMapService, err := geomap.NewGeoMapService(scooterClient, ratingClient, redisCache, cfg.RedisConfig.TTL, false)
+	geoMapService, err := geomap.NewGeoMapService(ctx, scooterClient, ratingClient, redisCache, cfg.RedisConfig.TTL, false)
 	if err != nil {
 		lg.Fatal(ctx, "failed to initialize GeoMapService (initCache)", logger.StringField("err", err.Error()))
 	}

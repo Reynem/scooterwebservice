@@ -20,7 +20,7 @@ type GeoMapService struct {
 	cacheTTL time.Duration
 }
 
-func NewGeoMapService(scooter models.ScooterClient, rating models.RatingClient, cache models.Cache, ttl time.Duration, skipInit bool) (*GeoMapService, error) {
+func NewGeoMapService(ctx context.Context, scooter models.ScooterClient, rating models.RatingClient, cache models.Cache, ttl time.Duration, skipInit bool) (*GeoMapService, error) {
 	service := &GeoMapService{
 		scooter:  scooter,
 		rating:   rating,
@@ -29,7 +29,7 @@ func NewGeoMapService(scooter models.ScooterClient, rating models.RatingClient, 
 	}
 
 	if skipInit == false {
-		if err := service.initCache(context.Background()); err != nil {
+		if err := service.initCache(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -88,7 +88,7 @@ func (s *GeoMapService) HandleTripEvent(ctx context.Context, e models.TripEvent)
 				logger.StringField("scooter_id", e.ScooterID), logger.ErrorField(err))
 			return err
 		}
-		lg.Debug(ctx, "Scooter removed from map", logger.StringField("scooter_id", e.ScooterID))
+		lg.Info(ctx, "Scooter removed from map", logger.StringField("scooter_id", e.ScooterID))
 
 	case models.TripFinished, models.TripCanceled:
 		if err := s.addScooterFromService(ctx, e.ScooterID); err != nil {
@@ -96,7 +96,7 @@ func (s *GeoMapService) HandleTripEvent(ctx context.Context, e models.TripEvent)
 				logger.StringField("scooter_id", e.ScooterID), logger.ErrorField(err))
 			return err
 		}
-		lg.Debug(ctx, "Scooter added back to map", logger.StringField("scooter_id", e.ScooterID))
+		lg.Info(ctx, "Scooter added back to map", logger.StringField("scooter_id", e.ScooterID))
 	}
 
 	return nil

@@ -8,11 +8,46 @@ import (
 	"scooterwebservice/internal/services/gateway"
 	"scooterwebservice/internal/services/gateway/config"
 	"scooterwebservice/internal/services/gateway/models"
+	"scooterwebservice/pkg/failover"
 	"scooterwebservice/pkg/logger"
 	"strconv"
 	"strings"
 	"time"
 )
+
+const (
+	FailoverMaxRetries    = 3
+	FailoverBaseDelay     = 100 * time.Millisecond
+	FailoverGlobalTimeout = 3 * time.Second
+)
+
+func (s *GatewayServer) executeWithFailover(ctx context.Context, opName string, operation func() (interface{}, error)) (interface{}, error) {
+	var result interface{}
+
+	lg := logger.LoggerFromContext(ctx)
+
+	err := failover.Timeout(func() error {
+		return failover.Retry(func() error {
+			var opErr error
+			result, opErr = operation()
+
+			if opErr != nil {
+				lg.Info(ctx, "Operation attempt failed, retrying",
+					logger.StringField("op", opName),
+					logger.ErrorField(opErr))
+			}
+			return opErr
+		}, FailoverMaxRetries, FailoverBaseDelay)
+	}, FailoverGlobalTimeout)
+
+	if err != nil {
+		lg.Error(ctx, "Operation failed after all retries or timeout",
+			logger.StringField("op", opName),
+			logger.ErrorField(err))
+	}
+
+	return result, err
+}
 
 type ctxKey string
 
@@ -170,13 +205,11 @@ func (s *GatewayServer) handleGetScootersInRadius(w http.ResponseWriter, r *http
 		return
 	}
 
-	scooters, err := s.geomap.GetScootersInRadius(r.Context(), lat, lon, rad)
-	if err != nil {
-		http.Error(w, fmt.Sprintf("failed to get scooters: %v", err), http.StatusInternalServerError)
-		return
-	}
+	res, err := s.executeWithFailover(r.Context(), "GeoMap.GetScooters", func() (interface{}, error) {
+		return s.geomap.GetScootersInRadius(r.Context(), lat, lon, rad)
+	})
 
-	response := models.GeoMapResponse{Scooters: scooters}
+	response := models.GeoMapResponse{Scooters: res.([]models.Scooter)}
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(response)
 }
@@ -199,14 +232,17 @@ func (s *GatewayServer) handleReserve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	response, err := s.rental.Reserve(r.Context(), userID, req.ScooterID)
+	res, err := s.executeWithFailover(r.Context(), "Rental.Reserve", func() (interface{}, error) {
+		return s.rental.Reserve(r.Context(), userID, req.ScooterID)
+	})
+
 	if err != nil {
-		http.Error(w, fmt.Sprintf("reserve failed: %v", err), http.StatusInternalServerError)
+		http.Error(w, "rental service failed to reserve scooter", http.StatusServiceUnavailable)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(response)
+	json.NewEncoder(w).Encode(res)
 }
 
 func (s *GatewayServer) handleGetActiveTrip(w http.ResponseWriter, r *http.Request) {
@@ -254,14 +290,17 @@ func (s *GatewayServer) handleStartTrip(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	trip, err := s.rental.Start(r.Context(), req.TripID, userID, req.Latitude, req.Longitude)
+	res, err := s.executeWithFailover(r.Context(), "Rental.Start", func() (interface{}, error) {
+		return s.rental.Start(r.Context(), req.TripID, userID, req.Latitude, req.Longitude)
+	})
+
 	if err != nil {
-		http.Error(w, fmt.Sprintf("failed to start trip: %v", err), http.StatusInternalServerError)
+		http.Error(w, "failed to start trip", http.StatusServiceUnavailable)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(trip)
+	json.NewEncoder(w).Encode(res)
 }
 
 func (s *GatewayServer) handleEndTrip(w http.ResponseWriter, r *http.Request) {
@@ -282,14 +321,17 @@ func (s *GatewayServer) handleEndTrip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	trip, err := s.rental.End(r.Context(), req.TripID, userID, req.Latitude, req.Longitude)
+	res, err := s.executeWithFailover(r.Context(), "Rental.End", func() (interface{}, error) {
+		return s.rental.End(r.Context(), req.TripID, userID, req.Latitude, req.Longitude)
+	})
+
 	if err != nil {
-		http.Error(w, fmt.Sprintf("failed to end trip: %v", err), http.StatusInternalServerError)
+		http.Error(w, "failed to end trip", http.StatusServiceUnavailable)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(trip)
+	json.NewEncoder(w).Encode(res)
 }
 
 func (s *GatewayServer) handleGetHistory(w http.ResponseWriter, r *http.Request) {
@@ -432,13 +474,15 @@ func (s *GatewayServer) handleGetProfile(w http.ResponseWriter, r *http.Request)
 
 	lg.Debug(ctx, "Fetching profile", logger.StringField("user_id", userID))
 
-	user, err := s.user.GetProfile(ctx, token)
+	res, err := s.executeWithFailover(ctx, "User.GetProfile", func() (interface{}, error) {
+		return s.user.GetProfile(ctx, token)
+	})
+
 	if err != nil {
-		lg.Error(ctx, "User service GetProfile failed", logger.ErrorField(err), logger.StringField("user_id", userID))
-		http.Error(w, fmt.Sprintf("failed to fetch profile: %v", err), http.StatusInternalServerError)
+		http.Error(w, "user service unavailable", http.StatusServiceUnavailable)
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(user)
+	json.NewEncoder(w).Encode(res)
 }

@@ -39,6 +39,7 @@ COPY src/pkg/api/proto/geomap ./pkg/api/proto/geomap
 COPY src/pkg/cache ./pkg/cache
 COPY src/pkg/logger ./pkg/logger
 COPY src/pkg/database ./pkg/database
+COPY src/pkg/failover ./pkg/failover
 
 COPY config/gateway/.env /app/config/.env
 
