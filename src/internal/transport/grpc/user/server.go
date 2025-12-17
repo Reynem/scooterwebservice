@@ -3,7 +3,10 @@ package user
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
 
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
@@ -14,11 +17,37 @@ import (
 )
 
 type UserServer struct {
-	service *svc.UserService
+	pb.UnimplementedUserServiceServer
+	grpcServer *grpc.Server
+	service    *svc.UserService
+	address    string
+	port       int
 }
 
-func NewUserServer(service *svc.UserService) *UserServer {
-	return &UserServer{service: service}
+func NewUserServer(service *svc.UserService, addr string, port int) *UserServer {
+	return &UserServer{
+		grpcServer: grpc.NewServer(),
+		service:    service,
+		address:    addr,
+		port:       port,
+	}
+}
+
+func (s *UserServer) Run() error {
+	addr := fmt.Sprintf("%s:%d", s.address, s.port)
+
+	lis, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("failed to listen on %s: %w", addr, err)
+	}
+
+	pb.RegisterUserServiceServer(s.grpcServer, s)
+
+	return s.grpcServer.Serve(lis)
+}
+
+func (s *UserServer) Stop() {
+	s.grpcServer.GracefulStop()
 }
 
 func userIDFromContext(ctx context.Context) (string, error) {

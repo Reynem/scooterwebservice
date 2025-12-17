@@ -98,8 +98,6 @@ func (s *UserService) Login(ctx context.Context, login, password string) (*model
 	return &models.AuthResult{UserID: user.ID, Token: token}, nil
 }
 
-// --- JWT interceptor ---
-
 func (s *UserService) GetUserByID(ctx context.Context, userID string) (*models.User, error) {
 	user, err := s.repo.FindByID(ctx, userID)
 	if err != nil {
