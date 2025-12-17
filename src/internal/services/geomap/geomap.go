@@ -20,7 +20,7 @@ type GeoMapService struct {
 	cacheTTL time.Duration
 }
 
-func NewGeoMapService(scooter models.ScooterClient, rating models.RatingClient, cache models.Cache, ttl time.Duration, skipInit bool) (*GeoMapService, error) {
+func NewGeoMapService(ctx context.Context, scooter models.ScooterClient, rating models.RatingClient, cache models.Cache, ttl time.Duration, skipInit bool) (*GeoMapService, error) {
 	service := &GeoMapService{
 		scooter:  scooter,
 		rating:   rating,
@@ -29,7 +29,7 @@ func NewGeoMapService(scooter models.ScooterClient, rating models.RatingClient, 
 	}
 
 	if skipInit == false {
-		if err := service.initCache(context.Background()); err != nil {
+		if err := service.initCache(ctx); err != nil {
 			return nil, err
 		}
 	}
@@ -39,20 +39,23 @@ func NewGeoMapService(scooter models.ScooterClient, rating models.RatingClient, 
 
 func (s *GeoMapService) initCache(ctx context.Context) error {
 	lg := logger.LoggerFromContext(ctx)
-
-	lg.Info(ctx, "Init Geomap")
+	lg.Info(ctx, "Starting Geomap cache initialization")
 
 	scooters, err := s.scooter.GetAllAvailableScooters(ctx)
 	if err != nil {
+		lg.Error(ctx, "Failed to fetch scooters for cache init", logger.ErrorField(err))
 		return err
 	}
 
-	for _, sc := range scooters {
-		lg.Info(ctx, "Getting Scooter rating: ", logger.StringField("scooter_id", sc.ID))
+	lg.Info(ctx, "Fetched available scooters", logger.IntField("count", len(scooters)))
 
+	for _, sc := range scooters {
 		rating, err := s.rating.GetScooterRating(ctx, sc.ID)
 		if err != nil {
-			return err
+			lg.Info(ctx, "Could not get rating for scooter during init, skipping",
+				logger.StringField("scooter_id", sc.ID),
+				logger.ErrorField(err))
+			continue
 		}
 
 		sc.Rating = rating
@@ -60,23 +63,40 @@ func (s *GeoMapService) initCache(ctx context.Context) error {
 		sc.UpdatedAt = time.Now()
 
 		if err := s.saveScooter(ctx, sc); err != nil {
+			lg.Error(ctx, "Failed to save scooter to cache during init",
+				logger.StringField("scooter_id", sc.ID),
+				logger.ErrorField(err))
 			return err
 		}
 	}
 
+	lg.Info(ctx, "Geomap cache initialization completed successfully")
 	return nil
 }
 
 func (s *GeoMapService) HandleTripEvent(ctx context.Context, e models.TripEvent) error {
 	lg := logger.LoggerFromContext(ctx)
 
-	lg.Info(ctx, "Handling Trip Event")
+	lg.Info(ctx, "Processing Trip Event",
+		logger.StringField("event_type", string(e.Type)),
+		logger.StringField("scooter_id", e.ScooterID))
+
 	switch e.Type {
 	case models.TripReserved, models.TripStarted:
-		return s.removeScooter(ctx, e.ScooterID)
+		if err := s.removeScooter(ctx, e.ScooterID); err != nil {
+			lg.Error(ctx, "Failed to remove scooter from map on reservation/start",
+				logger.StringField("scooter_id", e.ScooterID), logger.ErrorField(err))
+			return err
+		}
+		lg.Info(ctx, "Scooter removed from map", logger.StringField("scooter_id", e.ScooterID))
 
 	case models.TripFinished, models.TripCanceled:
-		return s.addScooterFromService(ctx, e.ScooterID)
+		if err := s.addScooterFromService(ctx, e.ScooterID); err != nil {
+			lg.Error(ctx, "Failed to add scooter back to map",
+				logger.StringField("scooter_id", e.ScooterID), logger.ErrorField(err))
+			return err
+		}
+		lg.Info(ctx, "Scooter added back to map", logger.StringField("scooter_id", e.ScooterID))
 	}
 
 	return nil
@@ -85,30 +105,44 @@ func (s *GeoMapService) HandleTripEvent(ctx context.Context, e models.TripEvent)
 func (s *GeoMapService) HandleRatingEvent(ctx context.Context, e models.RatingEvent) error {
 	lg := logger.LoggerFromContext(ctx)
 
-	lg.Info(ctx, "Handling Rating Event")
+	lg.Info(ctx, "Processing Rating Event",
+		logger.StringField("scooter_id", e.ScooterID))
 
 	rating, err := s.rating.GetScooterRating(ctx, e.ScooterID)
 	if err != nil {
+		lg.Error(ctx, "Failed to fetch updated rating from service",
+			logger.StringField("scooter_id", e.ScooterID), logger.ErrorField(err))
 		return err
 	}
 
 	key := scooterCachePrefix + e.ScooterID
-
 	var sc models.ScooterInfo
 	if err := s.cache.GetJSON(ctx, key, &sc); err != nil {
+		lg.Info(ctx, "Scooter not found in cache for rating update",
+			logger.StringField("scooter_id", e.ScooterID))
 		return nil
 	}
 
 	sc.Rating = rating
 	sc.UpdatedAt = time.Now()
 
-	return s.cache.SetJSON(ctx, key, sc, s.cacheTTL)
+	if err := s.cache.SetJSON(ctx, key, sc, s.cacheTTL); err != nil {
+		lg.Error(ctx, "Failed to update scooter rating in cache",
+			logger.StringField("scooter_id", e.ScooterID), logger.ErrorField(err))
+		return err
+	}
+
+	lg.Debug(ctx, "Scooter rating updated in cache", logger.StringField("scooter_id", e.ScooterID))
+	return nil
 }
 
 func (s *GeoMapService) GetAllAvailableInRadius(ctx context.Context, lat, lon, radius float64) ([]models.ScooterInfo, error) {
 	lg := logger.LoggerFromContext(ctx)
 
-	lg.Info(ctx, "Handling AllAvailableInRadius")
+	lg.Info(ctx, "Searching scooters in radius",
+		logger.Float64Field("lat", lat),
+		logger.Float64Field("lon", lon),
+		logger.Float64Field("radius_m", radius))
 
 	if radius <= 0 {
 		return nil, fmt.Errorf("radius must be positive")
@@ -116,20 +150,23 @@ func (s *GeoMapService) GetAllAvailableInRadius(ctx context.Context, lat, lon, r
 
 	ids, err := s.cache.GeoRadius(ctx, geoKey, lon, lat, radius)
 	if err != nil {
+		lg.Error(ctx, "Redis GeoRadius operation failed", logger.ErrorField(err))
 		return nil, err
 	}
 
-	result := make([]models.ScooterInfo, 0, len(ids))
+	lg.Debug(ctx, "Found scooters in radius", logger.IntField("ids_count", len(ids)))
 
+	result := make([]models.ScooterInfo, 0, len(ids))
 	for _, id := range ids {
 		var sc models.ScooterInfo
 		if err := s.cache.GetJSON(ctx, scooterCachePrefix+id, &sc); err != nil {
+			lg.Info(ctx, "Failed to get scooter details from cache", logger.StringField("scooter_id", id))
 			continue
 		}
-
 		result = append(result, sc)
 	}
 
+	lg.Info(ctx, "Radius search completed", logger.IntField("result_count", len(result)))
 	return result, nil
 }
 

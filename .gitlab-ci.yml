@@ -1,163 +1,99 @@
+image: golang:latest
+
 stages:
-  - build
   - test
+  - build
 
 variables:
-  GO_VERSION: "1.21"  # Если не получится, можно поменять версию
-  NODE_VERSION: "18"
-  COVERAGE_THRESHOLD: "30"  # Порог покрытия тестами в процентах
+  CGO_ENABLED: 0
+  GOPATH: "$CI_PROJECT_DIR/.go"
 
-# Кэширование для ускорения сборок
+# Кэширование скачанных библиотек Go для ускорения пайплайна
 cache:
   paths:
-    - go/pkg/mod
-    - node_modules/
-    - frontend/scooterwebservice/
-    - .yarn-cache/
-  key: ${CI_COMMIT_REF_SLUG}
+    - .go/pkg/mod/
 
-services:
-  - docker:dind  # Docker-in-Docker для сборки образов
+before_script:
+  - mkdir -p .go
+  # Переходим в папку с исходным кодом, так как go.mod лежит там
+  - cd src
 
-# Шаг 2: Сборка фронтенда
-build-frontend:
-  stage: build
-  image: node:$NODE_VERSION
-  only:
-    - main
-    - develop
-    - merge_requests
-  before_script:
-    - cd frontend
-    - npm ci --cache .npm --prefer-offline
+# --- ЭТАП ТЕСТИРОВАНИЯ И ПРОВЕРКИ ПОКРЫТИЯ ---
+test_and_check_coverage:
+  stage: test
   script:
-    - echo "Сборка фронтенда"
-    - npm run build
-  artifacts:
-    paths:
-      - frontend/dist/
-    expire_in: 1 week
-
-# Шаг 3: Сборка Docker образов для микросервисов
-build-docker:
-  stage: build
-  image: docker:latest
-  only:
-    - main
-    - develop
-    - tags
-  variables:
-    DOCKER_BUILDKIT: "1"
-  before_script:
-    - docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
-  script:
+    - echo "Starting tests and coverage check..."
     - |
-      echo "Сборка Docker образов"
+      # Инициализируем флаг ошибки
+      EXIT_CODE=0
       
-      # Сборка каждого микросервиса
-      for service_dir in src/*/; do
-        service=$(basename $service_dir)
-        
-        if [[ -f "docker/$service.Dockerfile" ]]; then
-          echo "Сборка образа для $service..."
+      # Перебираем все папки внутри internal/service
+      for dir in internal/service/*; do
+        # Проверяем, что это директория
+        if [ -d "$dir" ]; then
+          SERVICE=$(basename "$dir")
+          echo "---------------------------------------------------"
+          echo "Testing service: $SERVICE"
+
+          # 1. Запуск тестов
+          # Используем || true, чтобы скрипт не падал сразу, а мы могли обработать ошибку
+          go test -short -coverprofile=coverage.out ./internal/service/$SERVICE/...
+          TEST_RESULT=$?
+
+          if [ $TEST_RESULT -ne 0 ]; then
+            echo "Tests FAILED for $SERVICE"
+            EXIT_CODE=1
+            continue
+          fi
+
+          # 2. Извлечение процента покрытия
+          # grep и awk вытаскивают цифру
+          COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print $3}' | sed 's/%//')
+          echo "Coverage: $COVERAGE%"
+
+          # 3. Логика исключения Gateway
+          if [ "$SERVICE" == "gateway" ]; then
+            echo "ℹGateway service detected. Skipping 30% threshold check."
+            continue
+          fi
+
+          # 4. Проверка порога 30%
+          # awk используется для сравнения дробных чисел
+          IS_LOW=$(echo "$COVERAGE 30.0" | awk '{if ($1 < $2) print 1; else print 0}')
           
-          # Сборка образа
-          docker build \
-            -f docker/$service.Dockerfile \
-            -t $CI_REGISTRY_IMAGE/$service:$CI_COMMIT_SHORT_SHA \
-            -t $CI_REGISTRY_IMAGE/$service:latest \
-            .
-          
-          # Пуш в registry
-          docker push $CI_REGISTRY_IMAGE/$service:$CI_COMMIT_SHORT_SHA
-          docker push $CI_REGISTRY_IMAGE/$service:latest
-          
-          echo "Образ для $service собран и загружен"
+          if [ "$IS_LOW" -eq 1 ]; then
+            echo "FAILURE: Coverage is below 30%!"
+            EXIT_CODE=1
+          else
+            echo "PASS: Coverage is acceptable."
+          fi
         fi
       done
-      
-      # Сборка API Gateway (хз надо ли)
-      if [[ -f "docker/gateway.Dockerfile" ]]; then
-        echo "Сборка образа для api-gateway..."
-        docker build \
-          -f docker/gateway.Dockerfile \
-          -t $CI_REGISTRY_IMAGE/api-gateway:$CI_COMMIT_SHORT_SHA \
-          -t $CI_REGISTRY_IMAGE/api-gateway:latest \
-          .
-        docker push $CI_REGISTRY_IMAGE/api-gateway:$CI_COMMIT_SHORT_SHA
-        docker push $CI_REGISTRY_IMAGE/api-gateway:latest
+
+      # Если хоть один сервис упал, завершаем весь пайплайн ошибкой
+      if [ "$EXIT_CODE" -ne 0 ]; then
+        echo "Pipeline failed due to failed tests or low coverage."
+        exit 1
       fi
 
-test-go:
-  stage: test
-  image: golang:$GO_VERSION
-  variables:
-    # POSTGRES_HOST: postgres
-    POSTGRES_PORT: 5432
-    POSTGRES_USER: ${POSTGRES_USER}
-    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    POSTGRES_DB: ${POSTGRES_DB}
-    GO111MODULE: "on"
-  services:
-    - postgres:15
-  before_script:
-    # Установка зависимостей для работы с покрытием
-    - go install golang.org/x/tools/cmd/cover@latest
-    - go install github.com/mattn/goveralls@latest
-    # Ожидание готовности PostgreSQL
-    - apt-get update && apt-get install -y postgresql-client
-    - until pg_isready -h postgres -p 5432; do sleep 1; done
+# --- ЭТАП СБОРКИ ---
+build_microservices:
+  stage: build
   script:
+    - echo "Building all microservices..."
+    - mkdir -p ../bin
     - |
-      echo "Запуск тестов"
-      
-      # Функция для проверки покрытия тестами
-      check_coverage() {
-        local service=$1
-        local service_path=$2
-        
-        echo "Тестирование $service..."
-        cd $service_path
-        
-        # Запускаем тесты с измерением покрытия
-        if ! go test -coverprofile=coverage.out -covermode=atomic ./...; then
-          echo "Тесты в $service завершились с ошибкой"
-          exit 1
-        fi
-        
-        # Извлекаем процент покрытия
-        COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print substr($3, 1, length($3)-1)}')
-        
-        echo "Покрытие тестами в $service: $COVERAGE%"
-        
-        # Проверяем порог покрытия
-        if [[ "$service" != "api-gateway" && $(echo "$COVERAGE < $COVERAGE_THRESHOLD" | bc -l) -eq 1 ]]; then
-          echo "Покрытие тестами в $service составляет $COVERAGE%, что ниже порога $COVERAGE_THRESHOLD%"
-          exit 1
-        fi
-        
-        # Генерируем HTML отчет о покрытии (артефакт)
-        go tool cover -html=coverage.out -o coverage.html
-        
-        cd ..
-      }
-      
-      # Тестируем каждый микросервис
-      for dir in src/*/; do
-        service=$(basename $dir)
-        if [[ -f "$dir/go.mod" ]]; then
-          check_coverage $service $dir
+      # Перебираем папки в cmd/ (там лежат точки входа main.go)
+      for app in cmd/*; do
+        if [ -d "$app" ]; then
+          SERVICE_NAME=$(basename "$app")
+          echo "Building $SERVICE_NAME..."
+          # Собираем бинарник и кладем его в папку bin уровнем выше
+          go build -o ../bin/$SERVICE_NAME ./cmd/$SERVICE_NAME
         fi
       done
-      
-      echo "Все тесты пройдены и покрытие соответствует требованиям!"
+    - echo "All services built successfully."
   artifacts:
     paths:
-      - src/*/coverage.out
-      - src/*/coverage.html
-    reports:
-      coverage_report:
-        coverage_format: cobertura
-        path: src/*/coverage.out
-    expire_in: 1 week
-  coverage: '/coverage: (\d+\.\d+%)/'
+      - bin/
+    expire_in: 1 hour

@@ -87,6 +87,14 @@ func Int32Field(key string, val int32) zap.Field {
 	return zap.Int32(key, val)
 }
 
+func Int64Field(key string, val int64) zap.Field {
+	return zap.Int64(key, val)
+}
+
+func IntField(key string, val int) zap.Field {
+	return zap.Int(key, val)
+}
+
 func BoolField(key string, val bool) zap.Field {
 	return zap.Bool(key, val)
 }

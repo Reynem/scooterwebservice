@@ -39,6 +39,7 @@ func main() {
 	defer cancel()
 
 	ctx = logger.WithRequestID(ctx, "system")
+	ctx = context.WithValue(ctx, logger.LoggerKey, lg)
 
 	redisCache, err := cache.NewRedis(cfg.RedisConfig)
 	if err != nil {
@@ -63,7 +64,7 @@ func main() {
 	scooterClient := client.NewGRPCScooterClient(scooterConn)
 	ratingClient := client.NewGRPCRatingClient(ratingConn)
 
-	geoMapService, err := geomap.NewGeoMapService(scooterClient, ratingClient, redisCache, cfg.RedisConfig.TTL, false)
+	geoMapService, err := geomap.NewGeoMapService(ctx, scooterClient, ratingClient, redisCache, cfg.RedisConfig.TTL, false)
 	if err != nil {
 		lg.Fatal(ctx, "failed to initialize GeoMapService (initCache)", logger.StringField("err", err.Error()))
 	}
@@ -91,6 +92,7 @@ func main() {
 		cfg.KafkaConfig.Topics.RatingEvents,
 		kafkaAdapter.NewRatingEventHandler(geoMapService),
 	)
+
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
@@ -100,7 +102,7 @@ func main() {
 		}
 	}()
 
-	srv := server.NewGeoMapServer(geoMapService, cfg.Address, cfg.Port)
+	srv := server.NewGeoMapServer(geoMapService, cfg.Address, cfg.Port, &lg)
 	wg.Add(1)
 
 	go func() {
