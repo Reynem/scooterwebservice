@@ -1,5 +1,6 @@
 
 services:
+# --- 1. Main database ---
   postgres:
     image: postgres:18
     container_name: postgres
@@ -20,6 +21,7 @@ services:
       timeout: 5s
       retries: 5
 
+# --- 2. Kafka ---
   zookeeper:
     image: confluentinc/cp-zookeeper:7.3.2
     container_name: zookeeper
@@ -144,11 +146,27 @@ services:
       rating:
         condition: service_started
     restart: unless-stopped
+
+  gateway:
+    container_name: gateway
+    build: 
+      context: .
+      dockerfile: docker/gateway.Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      scooter: 
+        condition: service_started
+      rating:
+        condition: service_started
+      geomap:
+        condition: service_started
+    restart: unless-stopped
+    ports:
+      - 8080:8080
+
     
-
-
-
-# --- 6. Volumes ---
+# --- 5. Volumes ---
 volumes:
   postgres_scooters_volume:
   redis_rating_data:

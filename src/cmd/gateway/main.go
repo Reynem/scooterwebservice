@@ -53,6 +53,7 @@ func main() {
 	srv := server.NewGatewayServer(cfg, svc)
 
 	wg := sync.WaitGroup{}
+	wg.Add(1)
 
 	go func() {
 		defer wg.Done()

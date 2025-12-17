@@ -49,26 +49,46 @@ func (s *GatewayServer) Stop(ctx context.Context) error {
 }
 
 func (s *GatewayServer) handleGetScootersInRadius(w http.ResponseWriter, r *http.Request) {
-	query := r.URL.Query()
-	latStr := query.Get("latitude")
-	lonStr := query.Get("longitude")
-	radStr := query.Get("radius")
+	var lat, lon, rad float64
+	var err error
 
-	lat, err := strconv.ParseFloat(latStr, 64)
-	if err != nil {
-		http.Error(w, "invalid latitude", http.StatusBadRequest)
-		return
-	}
+	switch r.Method {
+	case http.MethodGet:
+		query := r.URL.Query()
+		latStr := query.Get("latitude")
+		lonStr := query.Get("longitude")
+		radStr := query.Get("radius")
 
-	lon, err := strconv.ParseFloat(lonStr, 64)
-	if err != nil {
-		http.Error(w, "invalid longitude", http.StatusBadRequest)
-		return
-	}
+		lat, err = strconv.ParseFloat(latStr, 64)
+		if err != nil {
+			http.Error(w, "invalid latitude", http.StatusBadRequest)
+			return
+		}
 
-	rad, err := strconv.ParseFloat(radStr, 64)
-	if err != nil {
-		http.Error(w, "invalid radius", http.StatusBadRequest)
+		lon, err = strconv.ParseFloat(lonStr, 64)
+		if err != nil {
+			http.Error(w, "invalid longitude", http.StatusBadRequest)
+			return
+		}
+
+		rad, err = strconv.ParseFloat(radStr, 64)
+		if err != nil {
+			http.Error(w, "invalid radius", http.StatusBadRequest)
+			return
+		}
+
+	case http.MethodPost:
+		var req models.RadiusRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "invalid JSON body", http.StatusBadRequest)
+			return
+		}
+		lat = req.Latitude
+		lon = req.Longitude
+		rad = req.Radius
+
+	default:
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
 
