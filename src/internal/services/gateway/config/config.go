@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"scooterwebservice/internal/transport/kafka/config"
 
 	"github.com/ilyakaznacheev/cleanenv"
 )
@@ -30,6 +31,10 @@ type GatewayConfig struct {
 	RentalEndPath     string `env:"RENTAL_END_PATH" env-default:"/rental/end"`
 	RentalActivePath  string `env:"RENTAL_ACTIVE_PATH" env-default:"/rental/active"`
 	RentalHistoryPath string `env:"RENTAL_HISTORY_PATH" env-default:"/rental/history"`
+
+	RatingPath string `env:"RATING_PATH" env-default:"/rental/rate"`
+
+	KafkaConfig config.KafkaConfig
 }
 
 func ParseConfig(path string) (*GatewayConfig, error) {

@@ -8,6 +8,7 @@ import (
 	"scooterwebservice/internal/services/gateway"
 	"scooterwebservice/internal/services/gateway/config"
 	"scooterwebservice/internal/services/gateway/models"
+	kafka "scooterwebservice/internal/transport/kafka/gateway"
 	"scooterwebservice/pkg/failover"
 	"scooterwebservice/pkg/logger"
 	"strconv"
@@ -54,13 +55,14 @@ type ctxKey string
 const UserIDKey ctxKey = "user_id"
 
 type GatewayServer struct {
-	cfg    *config.GatewayConfig
-	geomap *gateway.GeoMapService
-	rental *gateway.RentalService
-	user   *gateway.UserService
-	lg     *logger.Logger
-	mux    *http.ServeMux
-	server *http.Server
+	cfg      *config.GatewayConfig
+	geomap   *gateway.GeoMapService
+	rental   *gateway.RentalService
+	producer *kafka.KafkaRatingProducer
+	user     *gateway.UserService
+	lg       *logger.Logger
+	mux      *http.ServeMux
+	server   *http.Server
 }
 
 func (s *GatewayServer) withCors(next http.Handler) http.Handler {
@@ -79,14 +81,15 @@ func (s *GatewayServer) withCors(next http.Handler) http.Handler {
 	})
 }
 
-func NewGatewayServer(cfg *config.GatewayConfig, geo *gateway.GeoMapService, rental *gateway.RentalService, user *gateway.UserService, lg *logger.Logger) *GatewayServer {
+func NewGatewayServer(cfg *config.GatewayConfig, geo *gateway.GeoMapService, rental *gateway.RentalService, user *gateway.UserService, producer *kafka.KafkaRatingProducer, lg *logger.Logger) *GatewayServer {
 	s := &GatewayServer{
-		cfg:    cfg,
-		geomap: geo,
-		rental: rental,
-		user:   user,
-		lg:     lg,
-		mux:    http.NewServeMux(),
+		cfg:      cfg,
+		geomap:   geo,
+		rental:   rental,
+		producer: producer,
+		user:     user,
+		lg:       lg,
+		mux:      http.NewServeMux(),
 	}
 
 	s.registerRoutes()
@@ -152,6 +155,7 @@ func (s *GatewayServer) registerRoutes() {
 	s.mux.Handle(s.cfg.RentalEndPath, s.authMiddleware(http.HandlerFunc(s.handleEndTrip)))
 	s.mux.Handle(s.cfg.RentalActivePath, s.authMiddleware(http.HandlerFunc(s.handleGetActiveTrip)))
 	s.mux.Handle(s.cfg.RentalHistoryPath, s.authMiddleware(http.HandlerFunc(s.handleGetHistory)))
+	s.mux.Handle(s.cfg.RatingPath, s.authMiddleware(http.HandlerFunc(s.handleRateTrip)))
 }
 func (s *GatewayServer) Start() error {
 	return s.server.ListenAndServe()
@@ -485,4 +489,53 @@ func (s *GatewayServer) handleGetProfile(w http.ResponseWriter, r *http.Request)
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(res)
+}
+
+func (s *GatewayServer) handleRateTrip(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+
+	ctx := r.Context()
+	lg := logger.LoggerFromContext(ctx)
+
+	userID, ok := ctx.Value(UserIDKey).(string)
+	if !ok {
+		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
+	}
+
+	var req models.RateEvent
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		lg.Error(ctx, "Failed to decode rating body", logger.ErrorField(err))
+		http.Error(w, "invalid JSON body", http.StatusBadRequest)
+		return
+	}
+
+	req.UserID = userID
+	if req.Timestamp.IsZero() {
+		req.Timestamp = time.Now().UTC()
+	}
+
+	if req.ScooterID == "" || req.TripID == "" {
+		http.Error(w, "scooter_id and trip_id are required", http.StatusBadRequest)
+		return
+	}
+
+	lg.Info(ctx, "Processing trip rating",
+		logger.StringField("trip_id", req.TripID),
+		logger.StringField("user_id", userID))
+
+	_, err := s.executeWithFailover(ctx, "Kafka.SendRating", func() (interface{}, error) {
+		return nil, s.producer.SendRating(ctx, req)
+	})
+
+	if err != nil {
+		http.Error(w, "failed to submit rating", http.StatusServiceUnavailable)
+		return
+	}
+
+	w.WriteHeader(http.StatusAccepted)
+	json.NewEncoder(w).Encode(map[string]bool{"success": true})
 }

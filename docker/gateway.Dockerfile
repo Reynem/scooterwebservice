@@ -25,10 +25,10 @@ COPY src/internal/transport/grpc/gateway/client/ ./internal/transport/grpc/gatew
 
 COPY src/internal/transport/grpc/interceptor ./internal/transport/grpc/interceptor
 
-#COPY src/internal/transport/kafka/config ./internal/transport/kafka/config
-#COPY src/internal/transport/kafka/events ./internal/transport/kafka/events
-#COPY src/internal/transport/kafka/consumer.go ./internal/transport/kafka/consumer.go
-#COPY src/internal/transport/kafka/gateway ./internal/transport/kafka/gateway
+COPY src/internal/transport/kafka/config ./internal/transport/kafka/config
+COPY src/internal/transport/kafka/events ./internal/transport/kafka/events
+COPY src/internal/transport/kafka/consumer.go ./internal/transport/kafka/consumer.go
+COPY src/internal/transport/kafka/gateway ./internal/transport/kafka/gateway
 
 COPY src/pkg/api/proto/rental ./pkg/api/proto/rental
 

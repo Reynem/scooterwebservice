@@ -17,6 +17,8 @@ import (
 	clients "scooterwebservice/internal/transport/grpc/gateway/client"
 	server "scooterwebservice/internal/transport/http/gateway"
 
+	kafka "scooterwebservice/internal/transport/kafka/gateway"
+
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 )
@@ -69,7 +71,19 @@ func main() {
 	rental := gateway.NewRentalService(rentalGateway)
 	user := gateway.NewUserService(userGateway)
 
-	srv := server.NewGatewayServer(cfg, geo, rental, user, &lg)
+	ratingProducer := kafka.NewKafkaRatingProducer(
+		cfg.KafkaConfig.Brokers,
+		cfg.KafkaConfig.Topics.RatingEvents,
+	)
+
+	defer func() {
+		if err := ratingProducer.Close(); err != nil {
+			lg.Error(ctx, "failed to close kafka producer", logger.ErrorField(err))
+		}
+	}()
+	lg.Info(ctx, "Kafka Producer started", logger.StringField("topic", cfg.KafkaConfig.Topics.RatingEvents))
+
+	srv := server.NewGatewayServer(cfg, geo, rental, user, ratingProducer, &lg)
 
 	wg := sync.WaitGroup{}
 	wg.Add(1)
