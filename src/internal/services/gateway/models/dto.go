@@ -109,3 +109,14 @@ type Scooter struct {
 type GeoMapResponse struct {
 	Scooters []Scooter `json:"scooters"`
 }
+
+type RateEvent struct {
+	ScooterID string    `json:"scooter_id"`
+	UserID    string    `json:"user_id"`
+	Clean     int       `json:"clean"`
+	Control   int       `json:"control"`
+	Speed     int       `json:"speed"`
+	Brakes    int       `json:"brakes"`
+	TripID    string    `json:"trip_id"`
+	Timestamp time.Time `json:"timestamp"`
+}
