@@ -5,15 +5,15 @@ import (
 	"time"
 )
 
-type KafkaEvent struct {
-	ScooterID string
-	UserID    string
-	Clean     int
-	Control   int
-	Speed     int
-	Brakes    int
-	TripID    string
-	Timestamp time.Time
+type RateEvent struct {
+	ScooterID string    `json:"scooter_id"`
+	UserID    string    `json:"user_id"`
+	Clean     int       `json:"clean"`
+	Control   int       `json:"control"`
+	Speed     int       `json:"speed"`
+	Brakes    int       `json:"brakes"`
+	TripID    string    `json:"trip_id"`
+	Timestamp time.Time `json:"timestamp"`
 }
 
 type RatingStats struct {
@@ -45,6 +45,6 @@ type Category struct {
 }
 
 type RatingRepository interface {
-	SaveRating(ctx context.Context, event KafkaEvent) error
+	SaveRating(ctx context.Context, event RateEvent) error
 	GetScooterStats(ctx context.Context, scooterID string) (RatingStats, error)
 }

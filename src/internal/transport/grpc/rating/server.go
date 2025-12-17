@@ -2,29 +2,58 @@ package rating
 
 import (
 	"context"
+	"net"
 	"scooterwebservice/internal/services/rating"
 	pb "scooterwebservice/pkg/api/proto/rating"
 	"scooterwebservice/pkg/logger"
+	"strconv"
+
+	"google.golang.org/grpc"
 )
 
 type RatingServer struct {
 	pb.UnimplementedRatingServiceServer
-	service *rating.RatingService
-	logger  *logger.Logger
+	grpcServer *grpc.Server
+	service    *rating.RatingService
+	address    string
+	port       int
 }
 
-func NewServer(service *rating.RatingService, logger *logger.Logger) *RatingServer {
+func NewServer(service *rating.RatingService, address string, port int) *RatingServer {
 	return &RatingServer{
-		service: service,
-		logger:  logger,
+		service:    service,
+		grpcServer: grpc.NewServer(),
+		address:    address,
+		port:       port,
 	}
+}
+
+func (s *RatingServer) Run() error {
+	lis, err := net.Listen("tcp", s.address+":"+strconv.Itoa(s.port))
+	if err != nil {
+		return err
+	}
+
+	pb.RegisterRatingServiceServer(s.grpcServer, s)
+
+	return s.grpcServer.Serve(lis)
+}
+
+func (s *RatingServer) Stop() {
+	s.grpcServer.GracefulStop()
 }
 
 func (s *RatingServer) GetScooterRating(ctx context.Context, req *pb.GetScooterRatingRequest) (*pb.ScooterRatingResponse, error) {
+	lg := logger.LoggerFromContext(ctx)
+	lg.Info(ctx, "Handling GetScooterRating request")
+
 	rating, err := s.service.GetScooterRating(ctx, req.ScooterId)
 	if err != nil {
+		lg.Error(ctx, "GetScooterRating", logger.StringField("err", err.Error()))
 		return nil, err
 	}
+
+	lg.Info(ctx, "GetScooterRating response")
 
 	return &pb.ScooterRatingResponse{
 		ScooterId: rating.ScooterID,

@@ -26,16 +26,16 @@ message Scooter {
   string id = 1;
   string name = 2;
   int32 current_charge = 3;
-  double latitude = 4;  // широта
-  double longitude = 5;  // долгота
+  double latitude = 4; // широта
+  double longitude = 5; // долгота
   ScooterStatus status = 6;
 }
 
 message CreateScooterRequest {
   string name = 1; 
   int32 current_charge = 2;
-  double latitude = 3;  // широта
-  double longitude = 4;  // долгота
+  double latitude = 3; // широта
+  double longitude = 4; // долгота
 }
 
 message CreateScooterResponse {
@@ -78,11 +78,6 @@ message DeleteScooterResponse {
   bool success = 1;
 }
 
-
-
-
-
-
 message UpdateScooterStatusRequest {
   string id = 1;
   ScooterStatus status = 2;
@@ -94,8 +89,8 @@ message UpdateScooterStatusResponse {
 
 message UpdateScooterLocationRequest {
   string id = 1;
-  double latitude = 2;  // широта
-  double longitude = 3;  // долгота
+  double latitude = 2; // широта
+  double longitude = 3; // долгота
 }
 
 message UpdateScooterLocationResponse {

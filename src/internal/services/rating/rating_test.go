@@ -16,7 +16,7 @@ type MockRatingRepo struct {
 	mock.Mock
 }
 
-func (m *MockRatingRepo) SaveRating(ctx context.Context, event models.KafkaEvent) error {
+func (m *MockRatingRepo) SaveRating(ctx context.Context, event models.RateEvent) error {
 	args := m.Called(ctx, event)
 	return args.Error(0)
 }
@@ -29,14 +29,14 @@ func (m *MockRatingRepo) GetScooterStats(ctx context.Context, scooterID string) 
 func TestService_ProcessEvent(t *testing.T) {
 	tests := []struct {
 		name        string
-		event       models.KafkaEvent
+		event       models.RateEvent
 		mockSetup   func(*MockRatingRepo)
 		wantErr     bool
 		errContains string
 	}{
 		{
 			name: "valid event",
-			event: models.KafkaEvent{
+			event: models.RateEvent{
 				ScooterID: "scooter-123",
 				UserID:    "user-456",
 				Clean:     4,
@@ -54,7 +54,7 @@ func TestService_ProcessEvent(t *testing.T) {
 		},
 		{
 			name: "missing scooter_id",
-			event: models.KafkaEvent{
+			event: models.RateEvent{
 				UserID:    "user-456",
 				Clean:     4,
 				Control:   5,
@@ -68,7 +68,7 @@ func TestService_ProcessEvent(t *testing.T) {
 		},
 		{
 			name: "missing user_id",
-			event: models.KafkaEvent{
+			event: models.RateEvent{
 				ScooterID: "scooter-123",
 				Clean:     4,
 				Control:   5,
@@ -82,7 +82,7 @@ func TestService_ProcessEvent(t *testing.T) {
 		},
 		{
 			name: "rating too low",
-			event: models.KafkaEvent{
+			event: models.RateEvent{
 				ScooterID: "scooter-123",
 				UserID:    "user-456",
 				Clean:     0,
@@ -97,7 +97,7 @@ func TestService_ProcessEvent(t *testing.T) {
 		},
 		{
 			name: "rating too high",
-			event: models.KafkaEvent{
+			event: models.RateEvent{
 				ScooterID: "scooter-123",
 				UserID:    "user-456",
 				Clean:     6,
@@ -112,7 +112,7 @@ func TestService_ProcessEvent(t *testing.T) {
 		},
 		{
 			name: "repository error",
-			event: models.KafkaEvent{
+			event: models.RateEvent{
 				ScooterID: "scooter-123",
 				UserID:    "user-456",
 				Clean:     4,

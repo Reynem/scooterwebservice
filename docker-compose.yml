@@ -1,16 +1,202 @@
+
 services:
+# --- 1. Main database ---
   postgres:
     image: postgres:18
+    container_name: postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB}
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
     volumes:
-      - postgres_scooterws_volume:/var/lib/postgresql/
+      - postgres_scooters_volume:/var/lib/postgresql
+      - ./docker/postgres:/docker-entrypoint-initdb.d:ro
     ports:
-      - 5433:5433
+      - 5432:5432
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+# --- 2. Kafka ---
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.3.2
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+
+  kafka:
+    image: confluentinc/cp-kafka:7.3.2
+    container_name: kafka
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  kafka-init:
+    image: confluentinc/cp-kafka:7.3.2
+    container_name: kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    command: 
+      [
+        "bash", "-c", 
+        "echo 'Waiting for Kafka to be fully ready...' && \
+        sleep 5 && \
+        kafka-topics --create --topic trip-events --if-not-exists --bootstrap-server kafka:9092 --partitions 1 --replication-factor 1 && \
+        kafka-topics --create --topic rating-events --if-not-exists --bootstrap-server kafka:9092 --partitions 1 --replication-factor 1 && \
+        echo 'Kafka topics created.'"
+      ]
+
+  # --- 3. Redis Caches ---
+  redis_rating:
+    image: redis:8-alpine
+    container_name: redis_rating
+    volumes:
+      - redis_rating_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis_geomap:
+    image: redis:8-alpine
+    container_name: redis_geomap
+    volumes:
+      - redis_geomap_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-p", "6379", "ping"] 
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # --- 4. Microservices ---
+  rental:
+    container_name: rental-service
+    build: 
+      context: .
+      dockerfile: docker/rental.Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+
+  rating:
+    container_name: rating-service
+    build:
+      context: .
+      dockerfile: docker/rating.Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis_rating:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  scooter:
+    container_name: scooter-service
+    build: 
+      context: .
+      dockerfile: docker/scooter.Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  geomap:
+    container_name: geomap-service
+    build: 
+      context: .
+      dockerfile: docker/geomap.Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      redis_geomap:
+        condition: service_healthy
+      scooter: 
+        condition: service_started
+      rating:
+        condition: service_started
+    restart: unless-stopped
+  
+  user:
+    container_name: user-service
+    build: 
+      context: .
+      dockerfile: docker/user.Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  payment:
+    container_name: payment-service
+    build: 
+      context: .
+      dockerfile: docker/payment.Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+      user:
+        condition: service_started
+    restart: unless-stopped
+
+  gateway:
+    container_name: gateway-service
+    build: 
+      context: .
+      dockerfile: docker/gateway.Dockerfile
+    depends_on:
+      kafka:
+        condition: service_healthy
+      scooter: 
+        condition: service_started
+      rating:
+        condition: service_started
+      geomap:
+        condition: service_started
+      user:
+        condition: service_started
+    restart: unless-stopped
+    ports:
+      - 8080:8080
 
 
+
+# --- 5. Volumes ---
 volumes:
-   postgres_scooterws_volume:
-      external: true
+  postgres_scooters_volume:
+  redis_rating_data:
+  redis_geomap_data:

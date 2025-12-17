@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"scooterwebservice/internal/services/rating/models"
+	"scooterwebservice/pkg/logger"
 )
 
 var (
@@ -35,7 +36,13 @@ func NewRatingService(repo models.RatingRepository) *RatingService {
 	}
 }
 
-func (s *RatingService) ProcessEvent(ctx context.Context, event models.KafkaEvent) error {
+func (s *RatingService) ProcessEvent(ctx context.Context, event models.RateEvent) error {
+	lg := logger.LoggerFromContext(ctx)
+
+	lg.Info(ctx, "got event",
+		logger.StringField("scooter_id", event.ScooterID),
+		logger.StringField("user_id", event.UserID),
+	)
 	if err := validateEvent(event); err != nil {
 		return fmt.Errorf("invalid rating event: %w", err)
 	}
@@ -81,7 +88,7 @@ func (s *RatingService) buildRating(scooterID string, stats models.RatingStats) 
 
 // --- helpers ---
 
-func validateEvent(event models.KafkaEvent) error {
+func validateEvent(event models.RateEvent) error {
 	if event.ScooterID == "" || event.UserID == "" {
 		return ErrMissingFields
 	}

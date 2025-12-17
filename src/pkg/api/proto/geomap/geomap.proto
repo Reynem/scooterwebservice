@@ -1,0 +1,48 @@
+syntax = "proto3";
+
+option go_package = "scooterwebservice/pkg/api/proto/geomap";
+
+package geomap;
+
+service GeoMapService {
+  rpc GetInRadius(GetInRadiusRequest) returns (GetInRadiusResponse);
+}
+
+message GetInRadiusRequest {
+  double latitude = 1;
+  double longitude = 2;
+  double radius = 3;
+}
+
+message GetInRadiusResponse {
+  repeated Scooter scooters = 1;
+}
+
+message Scooter {
+  string id = 1;
+  string name = 2;
+  int32 current_charge = 3;
+  double latitude = 4;
+  double longitude = 5;
+  string status = 6;
+  int64 updated_at = 7;
+  ScooterRating rating = 8;
+}
+
+message ScooterRating {
+  OverallRating overall = 1;
+  repeated Category categories = 2;
+  int32 total_ratings = 3;
+}
+
+message OverallRating {
+  int32 stars = 1;
+  double score = 2;
+}
+
+message Category {
+  string name = 1;
+  string key = 2;
+  int32 stars = 3;
+  double score = 4;
+}

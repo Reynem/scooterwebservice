@@ -79,6 +79,26 @@ func StringField(key, val string) zap.Field {
 	return zap.String(key, val)
 }
 
+func Float64Field(key string, val float64) zap.Field {
+	return zap.Float64(key, val)
+}
+
+func Int32Field(key string, val int32) zap.Field {
+	return zap.Int32(key, val)
+}
+
+func BoolField(key string, val bool) zap.Field {
+	return zap.Bool(key, val)
+}
+
+func AnyField(key string, val interface{}) zap.Field {
+	return zap.Any(key, val)
+}
+
+func ErrorField(err error) zap.Field {
+	return zap.Error(err)
+}
+
 func getValue(ctx context.Context, key string) string {
 	if ctx == nil {
 		return "-"
