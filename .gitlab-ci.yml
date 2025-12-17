@@ -17,7 +17,7 @@ cache:
 # --- ЭТАП ТЕСТИРОВАНИЯ ---
 test-go:
   stage: test
-  image: golang:$GO_VERSION
+  image: golang:1.24.9
   services:
     - postgres:15
   variables:
@@ -25,6 +25,7 @@ test-go:
     POSTGRES_PASSWORD: "password"
     POSTGRES_USER: "user"
     GOPATH: "$CI_PROJECT_DIR/.go"
+    CGO_ENABLED: "0"
   before_script:
     - apt-get update && apt-get install -y bc
     - cd src
@@ -33,7 +34,7 @@ test-go:
       echo "Запуск тестов и проверка покрытия..."
       EXIT_CODE=0
       
-      # Перебираем сервисы в internal/service
+      # Исправлено: путь internal/services (с буквой s)
       for dir in internal/services/*; do
         if [ -d "$dir" ]; then
           SERVICE=$(basename "$dir")
@@ -41,29 +42,32 @@ test-go:
           echo "Тестирование сервиса: $SERVICE"
 
           # Запуск тестов для конкретного сервиса
-          # Профиль покрытия сохраняем во временный файл
-          go test -coverprofile=${SERVICE}_coverage.out ./internal/service/$SERVICE/...
+          # Исправлено: путь ./internal/services/...
+          go test -coverprofile=${SERVICE}_coverage.out ./internal/services/$SERVICE/...
           
           if [ ! -f "${SERVICE}_coverage.out" ]; then
-             echo "Тесты для $SERVICE не найдены или не запустились."
+             echo "Тесты для $SERVICE не найдены или в папке нет .go файлов."
              continue
           fi
 
           # Извлекаем итоговый процент покрытия
           COVERAGE=$(go tool cover -func=${SERVICE}_coverage.out | grep total | awk '{print $3}' | sed 's/%//')
+          
+          # Если покрытие не определилось (пусто), считаем за 0
+          if [ -z "$COVERAGE" ]; then COVERAGE=0; fi
+          
           echo "Покрытие $SERVICE: $COVERAGE%"
 
-          # Логика исключения для gateway и проверка порога
+          # Проверка порога 30% (исключаем gateway)
           if [[ "$SERVICE" == "gateway" ]]; then
             echo "Gateway: проверка порога пропущена."
           else
-            # Сравнение чисел с плавающей точкой через bc
             IS_LOW=$(echo "$COVERAGE < $COVERAGE_THRESHOLD" | bc -l)
             if [ "$IS_LOW" -eq 1 ]; then
-              echo "ОШИБКА: Покрытие $SERVICE ниже $COVERAGE_THRESHOLD%!"
+              echo "ОШИБКА: Покрытие $SERVICE слишком низкое ($COVERAGE%)!"
               EXIT_CODE=1
             else
-              echo "Покрытие $SERVICE соответствует требованиям."
+              echo "Покрытие в норме."
             fi
           fi
         fi
