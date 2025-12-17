@@ -59,7 +59,7 @@ func main() {
 	geo := gateway.NewGeoMapService(geoMapGateway)
 	rental := gateway.NewRentalService(rentalGateway)
 
-	srv := server.NewGatewayServer(cfg, geo, rental)
+	srv := server.NewGatewayServer(cfg, geo, rental, &lg)
 
 	wg := sync.WaitGroup{}
 	wg.Add(1)

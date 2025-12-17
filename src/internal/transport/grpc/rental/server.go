@@ -7,26 +7,57 @@ import (
 	"scooterwebservice/internal/services/rental"
 	"scooterwebservice/internal/services/rental/models"
 	pb "scooterwebservice/pkg/api/proto/rental"
+	"scooterwebservice/pkg/logger"
 	"strconv"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
 )
 
+func LoggingInterceptor(lg *logger.Logger) grpc.UnaryServerInterceptor {
+	return func(
+		ctx context.Context,
+		req interface{},
+		info *grpc.UnaryServerInfo,
+		handler grpc.UnaryHandler,
+	) (interface{}, error) {
+
+		md, ok := metadata.FromIncomingContext(ctx)
+		reqID := "-"
+		if ok {
+			if ids := md.Get("x-request-id"); len(ids) > 0 {
+				reqID = ids[0]
+			}
+		}
+
+		ctx = logger.WithRequestID(ctx, reqID)
+		ctx = context.WithValue(ctx, logger.LoggerKey, lg)
+
+		return handler(ctx, req)
+	}
+}
+
 type RentalServer struct {
 	pb.UnimplementedRentalServiceServer
 	grpcServer *grpc.Server
+	lg         *logger.Logger
 	service    *rental.RentalService
 	address    string
 	port       int
 }
 
-func NewRentalServer(service *rental.RentalService, address string, port int) *RentalServer {
+func NewRentalServer(service *rental.RentalService, lg *logger.Logger, address string, port int) *RentalServer {
+	gServer := grpc.NewServer(
+		grpc.UnaryInterceptor(LoggingInterceptor(lg)),
+	)
+
 	return &RentalServer{
 		service:    service,
-		grpcServer: grpc.NewServer(),
+		lg:         lg,
+		grpcServer: gServer,
 		address:    address,
 		port:       port,
 	}
@@ -86,7 +117,6 @@ func (s *RentalServer) EndTrip(ctx context.Context, req *pb.EndTripRequest) (*pb
 }
 
 func (s *RentalServer) CancelReservation(ctx context.Context, req *pb.CancelReservationRequest) (*pb.CancelReservationResponse, error) {
-
 	err := s.service.CancelReservation(ctx, req.TripId, req.UserId)
 	if err != nil {
 		return nil, mapServiceErrorToGRPC(err)
@@ -98,7 +128,6 @@ func (s *RentalServer) CancelReservation(ctx context.Context, req *pb.CancelRese
 }
 
 func (s *RentalServer) GetActiveTrip(ctx context.Context, req *pb.GetActiveTripRequest) (*pb.TripResponse, error) {
-
 	trip, err := s.service.GetActiveTrip(ctx, req.UserId)
 	if err != nil {
 		if errors.Is(err, models.ErrTripNotFound) {
@@ -118,10 +147,16 @@ func (s *RentalServer) GetActiveTrip(ctx context.Context, req *pb.GetActiveTripR
 
 func (s *RentalServer) GetTripHistory(ctx context.Context, req *pb.GetTripHistoryRequest) (*pb.GetTripHistoryResponse, error) {
 	limit := int(req.Limit)
-	if limit == 0 {
+	if limit <= 0 {
 		limit = 10
 	}
-	offset := int(req.Page) * limit
+
+	page := int(req.Page)
+	if page < 1 {
+		page = 1
+	}
+
+	offset := (page - 1) * limit
 
 	trips, total, err := s.service.GetTripHistory(ctx, req.UserId, limit, offset)
 	if err != nil {
@@ -136,8 +171,8 @@ func (s *RentalServer) GetTripHistory(ctx context.Context, req *pb.GetTripHistor
 	return &pb.GetTripHistoryResponse{
 		Trips: protoTrips,
 		Total: int32(total),
-		Page:  req.Page,
-		Limit: req.Limit,
+		Page:  int32(page),
+		Limit: int32(limit),
 	}, nil
 }
 

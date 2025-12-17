@@ -8,34 +8,54 @@ import (
 	"scooterwebservice/internal/services/gateway"
 	"scooterwebservice/internal/services/gateway/config"
 	"scooterwebservice/internal/services/gateway/models"
+	"scooterwebservice/pkg/logger"
 	"strconv"
+	"time"
 )
 
 type GatewayServer struct {
-	srv    *http.Server
-	mux    *http.ServeMux
+	cfg    *config.GatewayConfig
 	geomap *gateway.GeoMapService
 	rental *gateway.RentalService
-	cfg    *config.GatewayConfig
+	lg     *logger.Logger
+	mux    *http.ServeMux
+	server *http.Server
 }
 
-func NewGatewayServer(cfg *config.GatewayConfig, geomap *gateway.GeoMapService, rental *gateway.RentalService) *GatewayServer {
-	mux := http.NewServeMux()
-	server := &GatewayServer{
-		mux:    mux,
-		geomap: geomap,
-		rental: rental,
+func NewGatewayServer(cfg *config.GatewayConfig, geo *gateway.GeoMapService, rental *gateway.RentalService, lg *logger.Logger,
+) *GatewayServer {
+	s := &GatewayServer{
 		cfg:    cfg,
+		geomap: geo,
+		rental: rental,
+		lg:     lg,
+		mux:    http.NewServeMux(),
 	}
 
-	server.registerRoutes()
+	s.registerRoutes()
 
-	server.srv = &http.Server{
-		Addr:    cfg.Address + ":" + strconv.Itoa(cfg.Port),
-		Handler: mux,
+	handler := s.withLogging(s.mux)
+
+	s.server = &http.Server{
+		Addr:    fmt.Sprintf(":%d", cfg.Port),
+		Handler: handler,
 	}
 
-	return server
+	return s
+}
+
+func (s *GatewayServer) withLogging(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		reqID := r.Header.Get("X-Request-ID")
+		if reqID == "" {
+			reqID = fmt.Sprintf("%d", time.Now().UnixNano())
+		}
+
+		ctx := logger.WithRequestID(r.Context(), reqID)
+		ctx = context.WithValue(ctx, logger.LoggerKey, s.lg)
+
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 func (s *GatewayServer) registerRoutes() {
@@ -49,11 +69,11 @@ func (s *GatewayServer) registerRoutes() {
 }
 
 func (s *GatewayServer) Start() error {
-	return s.srv.ListenAndServe()
+	return s.server.ListenAndServe()
 }
 
 func (s *GatewayServer) Stop(ctx context.Context) error {
-	return s.srv.Shutdown(ctx)
+	return s.server.Shutdown(ctx)
 }
 
 func (s *GatewayServer) handleGetScootersInRadius(w http.ResponseWriter, r *http.Request) {
@@ -236,6 +256,7 @@ func (s *GatewayServer) handleGetHistory(w http.ResponseWriter, r *http.Request)
 		int32(page),
 		int32(limit),
 	)
+
 	if err != nil {
 		http.Error(w, fmt.Sprintf("failed to get trip history: %v", err), http.StatusInternalServerError)
 		return

@@ -59,6 +59,7 @@ func main() {
 
 	server := grpc.NewRentalServer(
 		svc,
+		&lg,
 		cfg.Address,
 		cfg.Port,
 	)

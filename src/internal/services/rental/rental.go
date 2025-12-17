@@ -9,6 +9,7 @@ import (
 	"scooterwebservice/internal/services/rental/models"
 	"scooterwebservice/internal/transport/kafka/events"
 	kafka "scooterwebservice/internal/transport/kafka/rental"
+	"scooterwebservice/pkg/logger"
 
 	"github.com/google/uuid"
 )
@@ -36,7 +37,10 @@ func NewRentalService(repo models.TripRepository, kafkaProducer kafka.RentalProd
 }
 
 func (s *RentalService) ReserveScooter(ctx context.Context, userID, scooterID string) (*models.Trip, error) {
+	lg := logger.LoggerFromContext(ctx)
+
 	if err := validateIDs(userID, scooterID); err != nil {
+		lg.Error(ctx, "Validation failed for reservation", logger.ErrorField(err))
 		return nil, err
 	}
 
@@ -49,10 +53,16 @@ func (s *RentalService) ReserveScooter(ctx context.Context, userID, scooterID st
 		ExpiresAt:  time.Now().Add(s.reservationTTL),
 	}
 
+	lg.Info(ctx, "Creating atomic reservation in repo",
+		logger.StringField("trip_id", trip.ID),
+		logger.StringField("scooter_id", scooterID))
+
 	if err := s.repo.CreateAtomic(ctx, trip); err != nil {
+		lg.Error(ctx, "Failed to create reservation in DB", logger.ErrorField(err))
 		return nil, err
 	}
 
+	lg.Info(ctx, "Publishing reservation event to Kafka", logger.StringField("trip_id", trip.ID))
 	_ = s.kafkaProducer.Publish(ctx, events.TripEvent{
 		Type:       events.EventTripReserved,
 		TripID:     trip.ID,
@@ -63,25 +73,28 @@ func (s *RentalService) ReserveScooter(ctx context.Context, userID, scooterID st
 
 	return trip, nil
 }
-
 func (s *RentalService) StartTrip(ctx context.Context, tripID, userID string, lat, lon float64) (*models.Trip, error) {
+	lg := logger.LoggerFromContext(ctx)
+
 	if err := validateIDs(tripID, userID); err != nil {
 		return nil, err
 	}
 
-	if lat < -90 || lat > 90 || lon < -180 || lon > 180 {
-		return nil, errors.New("invalid coordinates for trip start")
-	}
+	lg.Info(ctx, "Attempting to start trip",
+		logger.StringField("trip_id", tripID),
+		logger.Float64Field("lat", lat),
+		logger.Float64Field("lon", lon))
 
 	trip, err := s.repo.GetByID(ctx, tripID)
 	if err != nil {
-		if errors.Is(err, models.ErrTripNotFound) {
-			return nil, models.ErrTripNotFound
-		}
+		lg.Error(ctx, "Failed to find trip for start", logger.ErrorField(err))
 		return nil, err
 	}
 
 	if trip.UserID != userID || trip.Status != models.TripStatusReserved {
+		lg.Error(ctx, "Trip state invalid for start",
+			logger.StringField("current_status", string(trip.Status)),
+			logger.StringField("expected_user", trip.UserID))
 		return nil, models.ErrInvalidTripState
 	}
 
@@ -93,9 +106,11 @@ func (s *RentalService) StartTrip(ctx context.Context, tripID, userID string, la
 	trip.UpdatedAt = now
 
 	if err := s.repo.Update(ctx, trip); err != nil {
+		lg.Error(ctx, "Failed to update trip status to active", logger.ErrorField(err))
 		return nil, err
 	}
 
+	lg.Info(ctx, "Trip started successfully", logger.StringField("trip_id", trip.ID))
 	_ = s.kafkaProducer.Publish(ctx, events.TripEvent{
 		Type:       events.EventTripStarted,
 		TripID:     trip.ID,
@@ -110,19 +125,13 @@ func (s *RentalService) StartTrip(ctx context.Context, tripID, userID string, la
 }
 
 func (s *RentalService) EndTrip(ctx context.Context, tripID, userID string, lat, lon float64) (*models.Trip, error) {
-	if err := validateIDs(tripID, userID); err != nil {
-		return nil, err
-	}
+	lg := logger.LoggerFromContext(ctx)
 
-	if lat < -90 || lat > 90 || lon < -180 || lon > 180 {
-		return nil, errors.New("invalid coordinates for trip end")
-	}
+	lg.Info(ctx, "Attempting to end trip", logger.StringField("trip_id", tripID))
 
 	trip, err := s.repo.GetByID(ctx, tripID)
 	if err != nil {
-		if errors.Is(err, models.ErrTripNotFound) {
-			return nil, models.ErrTripNotFound
-		}
+		lg.Error(ctx, "Failed to find trip for end", logger.ErrorField(err))
 		return nil, err
 	}
 
@@ -131,8 +140,8 @@ func (s *RentalService) EndTrip(ctx context.Context, tripID, userID string, lat,
 	}
 
 	now := time.Now()
-
 	if trip.StartedAt == nil {
+		lg.Error(ctx, "Trip has no start time record", logger.StringField("trip_id", tripID))
 		return nil, models.ErrMissingStartTime
 	}
 
@@ -143,15 +152,17 @@ func (s *RentalService) EndTrip(ctx context.Context, tripID, userID string, lat,
 	trip.EndedAt = &now
 	trip.EndLatitude = &lat
 	trip.EndLongitude = &lon
-
 	trip.TotalDistance = distanceKm
-	trip.TotalCost = s.PriceBaseUnlock + (durationMin * s.PricePerMinute)
-
-	trip.TotalCost = math.Round(trip.TotalCost*100) / 100
-
+	trip.TotalCost = math.Round((s.PriceBaseUnlock+(durationMin*s.PricePerMinute))*100) / 100
 	trip.UpdatedAt = now
 
+	lg.Info(ctx, "Calculated trip results",
+		logger.Float64Field("duration_min", durationMin),
+		logger.Float64Field("cost", trip.TotalCost),
+		logger.Float64Field("dist_km", distanceKm))
+
 	if err := s.repo.Update(ctx, trip); err != nil {
+		lg.Error(ctx, "Failed to save finished trip to DB", logger.ErrorField(err))
 		return nil, err
 	}
 
@@ -171,6 +182,12 @@ func (s *RentalService) EndTrip(ctx context.Context, tripID, userID string, lat,
 }
 
 func (s *RentalService) CancelReservation(ctx context.Context, tripID, userID string) error {
+	lg := logger.LoggerFromContext(ctx)
+
+	lg.Info(ctx, "Attempting to cancel reservation",
+		logger.StringField("trip_id", tripID),
+		logger.StringField("user_id", userID))
+
 	if err := validateIDs(tripID, userID); err != nil {
 		return err
 	}
@@ -178,12 +195,17 @@ func (s *RentalService) CancelReservation(ctx context.Context, tripID, userID st
 	trip, err := s.repo.GetByID(ctx, tripID)
 	if err != nil {
 		if errors.Is(err, models.ErrTripNotFound) {
+			lg.Error(ctx, "CancelReservation: trip not found", logger.StringField("trip_id", tripID))
 			return models.ErrTripNotFound
 		}
+		lg.Error(ctx, "CancelReservation: repo error", logger.ErrorField(err))
 		return err
 	}
 
 	if trip.UserID != userID || trip.Status != models.TripStatusReserved {
+		lg.Error(ctx, "CancelReservation: invalid state for cancellation",
+			logger.StringField("actual_user", trip.UserID),
+			logger.StringField("status", string(trip.Status)))
 		return models.ErrInvalidTripState
 	}
 
@@ -193,9 +215,11 @@ func (s *RentalService) CancelReservation(ctx context.Context, tripID, userID st
 	trip.UpdatedAt = now
 
 	if err := s.repo.Update(ctx, trip); err != nil {
+		lg.Error(ctx, "CancelReservation: failed to update DB", logger.ErrorField(err))
 		return err
 	}
 
+	lg.Info(ctx, "Reservation canceled successfully, notifying via Kafka", logger.StringField("trip_id", trip.ID))
 	_ = s.kafkaProducer.Publish(ctx, events.TripEvent{
 		Type:       events.EventTripCanceled,
 		TripID:     trip.ID,
@@ -208,27 +232,50 @@ func (s *RentalService) CancelReservation(ctx context.Context, tripID, userID st
 }
 
 func (s *RentalService) GetActiveTrip(ctx context.Context, userID string) (*models.Trip, error) {
+	lg := logger.LoggerFromContext(ctx)
+
+	lg.Debug(ctx, "Service: checking active trip", logger.StringField("user_id", userID))
+
 	if err := validateIDs(userID); err != nil {
 		return nil, err
 	}
 
-	return s.repo.GetActiveByUser(ctx, userID)
+	trip, err := s.repo.GetActiveByUser(ctx, userID)
+	if err != nil {
+		if errors.Is(err, models.ErrTripNotFound) {
+			lg.Debug(ctx, "No active trip for user", logger.StringField("user_id", userID))
+			return nil, models.ErrTripNotFound
+		}
+		lg.Error(ctx, "GetActiveTrip: repo error", logger.ErrorField(err))
+		return nil, err
+	}
+
+	lg.Info(ctx, "Active trip found",
+		logger.StringField("user_id", userID),
+		logger.StringField("trip_id", trip.ID))
+
+	return trip, nil
 }
 
 func (s *RentalService) GetTripHistory(ctx context.Context, userID string, limit, offset int) ([]*models.Trip, int, error) {
-	if err := validateIDs(userID); err != nil {
+	lg := logger.LoggerFromContext(ctx)
+
+	lg.Info(ctx, "Fetching history from repo",
+		logger.StringField("user_id", userID),
+		logger.Int32Field("offset", int32(offset)),
+		logger.Int32Field("limit", int32(limit)))
+
+	trips, total, err := s.repo.GetHistoryByUser(ctx, userID, limit, offset)
+	if err != nil {
+		lg.Error(ctx, "Repo GetHistoryByUser error", logger.ErrorField(err))
 		return nil, 0, err
 	}
 
-	if limit <= 0 || limit > 100 {
-		return nil, 0, errors.New("limit must be between 1 and 100")
-	}
+	lg.Info(ctx, "History results",
+		logger.Int32Field("returned", int32(len(trips))),
+		logger.Int32Field("total_available", int32(total)))
 
-	if offset < 0 {
-		return nil, 0, errors.New("offset cannot be negative")
-	}
-
-	return s.repo.GetHistoryByUser(ctx, userID, limit, offset)
+	return trips, total, nil
 }
 
 // --- Helpers ---
