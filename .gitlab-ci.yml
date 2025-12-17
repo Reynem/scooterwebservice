@@ -1,187 +1,104 @@
 stages:
-  - build
   - test
+  - build
 
 variables:
-  GO_VERSION: "1.21"  # Если не получится, можно поменять версию
+  GO_VERSION: "1.21"
   NODE_VERSION: "18"
-  COVERAGE_THRESHOLD: "30"  # Порог покрытия тестами в процентах
+  COVERAGE_THRESHOLD: "30"
 
-# Кэширование для ускорения сборок
+# Кэширование
 cache:
   paths:
     - go/pkg/mod
-    - node_modules/
-    - frontend/scooterwebservice/
-    - .yarn-cache/
+    - frontend/node_modules/
   key: ${CI_COMMIT_REF_SLUG}
 
-services:
-  - docker:dind  # Docker-in-Docker для сборки образов
+# 1. Тестирование Go
+test-go:
+  stage: test
+  image: golang:$GO_VERSION
+  variables:
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: 5432
+    POSTGRES_USER: postgres
+    POSTGRES_PASSWORD: postgres
+    POSTGRES_DB: test_db
+  services:
+    - postgres:15
+  before_script:
+    - go mod download
+    - apt-get update && apt-get install -y postgresql-client
+    - until pg_isready -h $POSTGRES_HOST -p $POSTGRES_PORT -U $POSTGRES_USER; do sleep 2; done
+  script:
+    - |
+      echo "=== Запуск тестов Go ==="
+      
+      # Запускаем тесты для всех Go модулей
+      for dir in $(find . -name "go.mod" -type f | xargs dirname); do
+        echo "Тестирование $dir..."
+        cd $dir
+        go test -coverprofile=../coverage_$(basename $dir).out ./...
+        cd - > /dev/null
+      done
+      
+      # Объединяем coverage отчеты
+      gocovmerge coverage_*.out > coverage.out
+      
+      # Проверяем покрытие
+      COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print substr($3, 1, length($3)-1)}')
+      echo "📊 Общее покрытие: ${COVERAGE}%"
+      
+      if (( $(echo "$COVERAGE < $COVERAGE_THRESHOLD" | bc -l) )); then
+        echo "❌ Покрытие ниже порога $COVERAGE_THRESHOLD%"
+        exit 1
+      fi
+      
+      echo "✅ Тесты пройдены"
+  artifacts:
+    paths:
+      - coverage.out
+      - coverage_*.out
+    expire_in: 1 week
 
-# Шаг 2: Сборка фронтенда
+# 2. Сборка фронтенда
 build-frontend:
   stage: build
   image: node:$NODE_VERSION
   only:
     - main
     - develop
-    - merge_requests
   before_script:
     - cd frontend
-    - npm ci --cache .npm --prefer-offline
+    - if [ ! -f "package-lock.json" ]; then npm install; fi
   script:
-    - echo "Сборка фронтенда"
+    - echo "=== Сборка фронтенда ==="
     - npm run build
   artifacts:
     paths:
       - frontend/dist/
     expire_in: 1 week
 
-# Шаг 3: Сборка Docker образов для микросервисов
-build-docker:
+# 3. Сборка Docker образов (опционально)
+build-docker-simple:
   stage: build
   image: docker:latest
   only:
     - main
-    - develop
-    - tags
-  when: manual  # Сделаем ручной запуск для начала
-  before_script:
-    - |
-      # Проверяем, есть ли переменные registry, если нет - пропускаем push
-      if [ -z "$CI_REGISTRY_USER" ] || [ -z "$CI_REGISTRY_PASSWORD" ]; then
-        echo "Registry credentials not set. Images will only be built locally."
-        SKIP_PUSH=true
-      else
-        docker login -u $CI_REGISTRY_USER -p $CI_REGISTRY_PASSWORD $CI_REGISTRY
-      fi
+  when: manual
   script:
     - |
-      echo "Сборка Docker образов"
+      echo "=== Проверка сборки Docker образов ==="
       
-      # Проверяем существование папки docker
-      if [ ! -d "docker" ]; then
-        echo "Папка docker не найдена. Создайте Dockerfile для микросервисов."
-        exit 1
-      fi
-      
-      # Сборка только scooter микросервиса для начала
-      if [[ -f "docker/scooter.Dockerfile" ]]; then
-        echo "Сборка образа для scooter..."
-        docker build \
-          -f docker/scooter.Dockerfile \
-          -t scooter-service:latest \
-          .
-        
-        # Сохраняем образ как tar архив
-        docker save scooter-service:latest -o scooter-service.tar
-        
-        if [ -z "$SKIP_PUSH" ]; then
-          docker tag scooter-service:latest $CI_REGISTRY_IMAGE/scooter:$CI_COMMIT_SHORT_SHA
-          docker push $CI_REGISTRY_IMAGE/scooter:$CI_COMMIT_SHORT_SHA
-          echo "Образ scooter загружен в registry"
-        fi
-        
-        echo "Образ scooter собран"
-      else
-        echo "Dockerfile для scooter не найден в папке docker/"
-      fi
-      
-      # Проверяем наличие gateway
-      if [[ -f "docker/gateway.Dockerfile" ]]; then
-        echo "Сборка образа для api-gateway..."
-        docker build \
-          -f docker/gateway.Dockerfile \
-          -t api-gateway:latest \
-          .
-        
-        docker save api-gateway:latest -o api-gateway.tar
-        
-        if [ -z "$SKIP_PUSH" ]; then
-          docker tag api-gateway:latest $CI_REGISTRY_IMAGE/api-gateway:$CI_COMMIT_SHORT_SHA
-          docker push $CI_REGISTRY_IMAGE/api-gateway:$CI_COMMIT_SHORT_SHA
-          echo "✅ Образ api-gateway загружен в registry"
-        fi
-      fi
-  artifacts:
-    paths:
-      - "*.tar"
-    expire_in: 1 week
-  rules:
-    - if: $CI_COMMIT_BRANCH == "main" || $CI_COMMIT_BRANCH == "develop"
-      when: manual  # Только ручной запуск
-
-test-go:
-  stage: test
-  image: golang:$GO_VERSION
-  variables:
-    # POSTGRES_HOST: postgres
-    POSTGRES_PORT: 5432
-    POSTGRES_USER: ${POSTGRES_USER}
-    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-    POSTGRES_DB: ${POSTGRES_DB}
-    GO111MODULE: "on"
-  services:
-    - postgres:15
-  before_script:
-    # Установка зависимостей для работы с покрытием
-    - go install golang.org/x/tools/cmd/cover@latest
-    - go install github.com/mattn/goveralls@latest
-    # Ожидание готовности PostgreSQL
-    - apt-get update && apt-get install -y postgresql-client
-    - until pg_isready -h postgres -p 5432; do sleep 1; done
-  script:
-    - |
-      echo "Запуск тестов"
-      
-      # Функция для проверки покрытия тестами
-      check_coverage() {
-        local service=$1
-        local service_path=$2
-        
-        echo "Тестирование $service..."
-        cd $service_path
-        
-        # Запускаем тесты с измерением покрытия
-        if ! go test -coverprofile=coverage.out -covermode=atomic ./...; then
-          echo "Тесты в $service завершились с ошибкой"
-          exit 1
-        fi
-        
-        # Извлекаем процент покрытия
-        COVERAGE=$(go tool cover -func=coverage.out | grep total | awk '{print substr($3, 1, length($3)-1)}')
-        
-        echo "Покрытие тестами в $service: $COVERAGE%"
-        
-        # Проверяем порог покрытия
-        if [[ "$service" != "api-gateway" && $(echo "$COVERAGE < $COVERAGE_THRESHOLD" | bc -l) -eq 1 ]]; then
-          echo "Покрытие тестами в $service составляет $COVERAGE%, что ниже порога $COVERAGE_THRESHOLD%"
-          exit 1
-        fi
-        
-        # Генерируем HTML отчет о покрытии (артефакт)
-        go tool cover -html=coverage.out -o coverage.html
-        
-        cd ..
-      }
-      
-      # Тестируем каждый микросервис
-      for dir in src/*/; do
-        service=$(basename $dir)
-        if [[ -f "$dir/go.mod" ]]; then
-          check_coverage $service $dir
+      # Просто проверяем что Dockerfile существуют и могут быть собраны
+      for dockerfile in docker/*.Dockerfile; do
+        if [ -f "$dockerfile" ]; then
+          service=$(basename $dockerfile .Dockerfile)
+          echo "Проверка сборки $service..."
+          docker build -f $dockerfile -t $service:test .
+          echo "✅ $service: сборка успешна"
         fi
       done
-      
-      echo "Все тесты пройдены и покрытие соответствует требованиям!"
-  artifacts:
-    paths:
-      - src/*/coverage.out
-      - src/*/coverage.html
-    reports:
-      coverage_report:
-        coverage_format: cobertura
-        path: src/*/coverage.out
-    expire_in: 1 week
-  coverage: '/coverage: (\d+\.\d+%)/'
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+      when: manual
