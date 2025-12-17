@@ -158,10 +158,6 @@ func (s *UserService) DeleteUserByID(ctx context.Context, userID, confirmation s
 }
 
 func (s *UserService) UpdateBalance(ctx context.Context, userID string, amount float64) (float64, error) {
-	if err := s.InternalAuthenticate(ctx); err != nil {
-		return 0, err
-	}
-
 	if err := s.repo.UpdateBalance(ctx, userID, amount); err != nil {
 		return 0, err
 	}

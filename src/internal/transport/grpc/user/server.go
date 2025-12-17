@@ -162,3 +162,30 @@ func (s *UserServer) ValidateToken(ctx context.Context, req *pb.ValidateTokenReq
 
 	return &pb.ValidateTokenResponse{Id: userID, Valid: true}, nil
 }
+
+func (s *UserServer) UpdateBalance(ctx context.Context,
+	req *pb.UpdateBalanceRequest) (*pb.UpdateBalanceResponse, error) {
+	if req.Id == "" {
+		return nil, status.Error(codes.InvalidArgument, "user id is empty")
+	}
+
+	newBalance, err := s.service.UpdateBalance(
+		ctx,
+		req.Id,
+		float64(req.Amount),
+	)
+
+	if err != nil {
+		switch {
+		case errors.Is(err, models.ErrUserNotFound):
+			return nil, status.Error(codes.NotFound, "user not found")
+		default:
+			return nil, status.Error(codes.Internal, "internal error")
+		}
+	}
+
+	return &pb.UpdateBalanceResponse{
+		Success:    true,
+		NewBalance: float32(newBalance),
+	}, nil
+}
