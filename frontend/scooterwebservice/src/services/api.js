@@ -1,5 +1,6 @@
 // api.js - Service for API communication
 import axios from 'axios';
+import { authService } from "./authService"
 
 // Create an Axios instance with default config
 const apiClient = axios.create({
@@ -30,7 +31,7 @@ apiClient.interceptors.response.use(
     if (error.response?.status === 401) {
       // Handle unauthorized access
       localStorage.removeItem('authToken');
-      window.location.href = '/login';
+      authService.authToken = null;
     }
     return Promise.reject(error);
   }
@@ -90,7 +91,7 @@ export const apiService = {
   // Get scooter rating
   async getScooterRating(scooterId) {
     try {
-      const response = await apiClient.get('/api/v1/rating/scooter', {
+      const response = await apiClient.get('/api/v1/trip/rating', {
         params: {
           scooter_id: scooterId
         }

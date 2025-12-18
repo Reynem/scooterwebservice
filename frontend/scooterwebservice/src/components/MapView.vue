@@ -63,9 +63,15 @@ const initMap = () => {
 
 // Функция отрисовки маркеров
 const renderMarkers = () => {
+  if (!Array.isArray(scooters.value)) return;
+
   // Очищаем старые маркеры
   markers.forEach(marker => map.removeLayer(marker));
   markers = [];
+
+  scooters.value = Array.isArray(data?.scooters)
+  ? data.scooters
+  : [];
 
   scooters.value.forEach(scooter => {
     // Определяем цвет класса
@@ -77,13 +83,15 @@ const renderMarkers = () => {
     const isSelected = props.selectedScooterId === scooter.id;
     const ringClass = isSelected ? 'ring-4 ring-indigo-500 scale-110' : '';
 
+    const rating = scooter.rating?.overall ?? 0;
+
     // Создаем кастомную HTML иконку (как в вашей старой верстке)
     const customIcon = L.divIcon({
       className: 'custom-div-icon', // Класс-пустышка, чтобы убрать стандартные стили Leaflet
       html: `
         <div class="relative cursor-pointer transition-transform" style="transform: translate(-50%, -50%)">
            <div class="${colorClass} ${ringClass} w-10 h-10 rounded-full flex items-center justify-center text-white font-bold shadow-lg border-2 border-white">
-             ${Math.floor(scooter.rating.overall)}★
+             ${Math.floor(rating)}★
            </div>
         </div>
       `,
@@ -122,7 +130,7 @@ const fetchScooters = async () => {
     const latitude = 55.751244;
     const longitude = 37.618423;
     // В реальном проекте используем apiService
-    const data = await apiService.getScootersNearby(latitude, longitude);
+    const data = await apiService.getScootersNearby(latitude, longitude) || [];
     
     // Имитация задержки API
     await new Promise(resolve => setTimeout(resolve, 800));
